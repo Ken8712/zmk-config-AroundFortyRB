@@ -7,6 +7,9 @@
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
 #include <zephyr/sys/reboot.h>
+#if IS_ENABLED(CONFIG_RETENTION_BOOT_MODE)
+#include <zephyr/retention/bootmode.h>
+#endif
 #include <zephyr/sys/ring_buffer.h>
 #include <zephyr/usb/usb_device.h>
 
@@ -19,7 +22,16 @@ RING_BUF_DECLARE(tx_buffer, 256);
 static void reboot_work_handler(struct k_work *work)
 {
     ARG_UNUSED(work);
+#if IS_ENABLED(CONFIG_RETENTION_BOOT_MODE)
+    /* ZMK v0.4 の &bootloader と同じ入り方（app/src/behaviors/behavior_reset.c）。
+     * sys_reboot(0x57) だけでは bootloader に入らなかった（実機 2026-12-02）。 */
+    if (bootmode_set(BOOT_MODE_TYPE_BOOTLOADER) < 0) {
+        return;
+    }
+    sys_reboot(SYS_REBOOT_WARM);
+#else
     sys_reboot(0x57);
+#endif
 }
 
 K_WORK_DELAYABLE_DEFINE(reboot_work, reboot_work_handler);
