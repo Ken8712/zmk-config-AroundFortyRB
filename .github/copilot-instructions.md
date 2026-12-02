@@ -31,7 +31,6 @@
 ## 触らない所
 - `build.yaml` の `settings_reset` の行と、右の `snippet: studio-rpc-usb-uart`
 - `config/west.yml` の commit（Issue に書いてあるときだけ変える）
-- `zephyr/module.yml`（あれば）
 - `Data/` の下（ケース・画像）
 - Kconfig で「見えない」シンボル（prompt の無い物）に値を書いても黙って捨てられる。`BT_HCI_TX_STACK_SIZE` のように `_WITH_PROMPT` が要る物がある。BLE の値を足したら、ビルドの `build/zephyr/.config` に書いた値がそのまま出ているかを PR の説明に書く
 
@@ -54,3 +53,8 @@
 - 電源を入れた直後のレイヤーは iPad（0 番）
 - iPad と Windows の切り替えは `tog_on`／`tog_off` と BT の切り替えのマクロ（`bt0`・`bt2`・`bt3`）で行う。この作りを壊さない
 - 出力は Bluetooth が既定。USB を挿しても勝手に USB に移らないこと
+
+## USB コマンド部品
+- `zephyr/module.yml`・ルートの `CMakeLists.txt`・`Kconfig` と `src/af40_cmd*` で左右別の CDC ACM 通信口を追加する（右の Studio とは別）。
+- `AF40 WHO` と `AF40 BOOT` のみ完全一致で受け付け、改行終端・CR 無視・32 字超の行破棄。BOOT は応答後に UF2 へ再起動。
+- `tests/af40-cmd-parse/test_parse.c` はホスト gcc、キーマップの Bluetooth 選択は `tests/keymap-same/test_bt_select.py` と native_sim で試験する。

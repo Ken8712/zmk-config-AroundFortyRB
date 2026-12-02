@@ -19,6 +19,8 @@ jobs:
       - uses: actions/checkout@v4
       - name: 今の版とキーマップの中身を比べる
         run: python3 tests/keymap-same/compare.py tests/keymap-same/reference.keymap config/AroundForty-RB.keymap tests/keymap-same/allowed.txt
+      - name: Bluetooth 選択キーを確かめる
+        run: python3 tests/keymap-same/test_bt_select.py
 
   native-sim:
     runs-on: ubuntu-latest

@@ -4,6 +4,18 @@
 #include <input/processors.dtsi>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
 
+/ {
+    chosen {
+        af40,cmd-uart = &af40_cmd_uart;
+    };
+};
+
+&zephyr_udc0 {
+    af40_cmd_uart: af40_cmd_uart {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};
+
 &default_transform {
     col-offset = <6>;
 };

@@ -1,5 +1,17 @@
 #include "AroundForty-RB.dtsi"
 
+/ {
+    chosen {
+        af40,cmd-uart = &af40_cmd_uart;
+    };
+};
+
+&zephyr_udc0 {
+    af40_cmd_uart: af40_cmd_uart {
+        compatible = "zephyr,cdc-acm-uart";
+    };
+};
+
 &kscan0 {
         col-gpios
             = <&xiao_d 10 GPIO_ACTIVE_HIGH>
