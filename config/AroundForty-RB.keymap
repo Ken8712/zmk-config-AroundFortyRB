@@ -186,6 +186,18 @@
             tapping-term-ms = <200>;
         };
 
+        mt_shift: mt_shift {
+            compatible = "zmk,behavior-hold-tap";
+            label = "MT_SHIFT";
+            bindings = <&kp>, <&kp>;
+
+            #binding-cells = <2>;
+            flavor = "balanced";
+            tapping-term-ms = <200>;
+            quick-tap-ms = <0>;
+            require-prior-idle-ms = <150>;
+        };
+
         scroll_up_down: behavior_sensor_rotate_mouse_wheel_up_down {
             compatible = "zmk,behavior-sensor-rotate";
             #sensor-binding-cells = <0>;
@@ -218,7 +230,7 @@
             bindings = <
 &kp Q             &kp W      &kp E         &kp R                        &kp T                                     &kp Y        &kp U                     &kp I          &kp O           &kp P
 &kp A             &kp S      &kp D         &kp F                        &kp G                                     &kp H        &kp J                     &kp K          &kp L           &kp MINUS
-&mt LEFT_SHIFT Z  &kp X      &kp C         &kp V                        &kp B        &mt LEFT_SHIFT SINGLE_QUOTE  &kp N        &kp M                     &kp COMMA      &kp PERIOD      &mt RIGHT_SHIFT SLASH
+&mt_shift LEFT_SHIFT Z &kp X      &kp C         &kp V                        &kp B        &mt LEFT_SHIFT SINGLE_QUOTE  &kp N        &kp M                     &kp COMMA      &kp PERIOD      &mt_shift RIGHT_SHIFT SLASH
 &kp LEFT_COMMAND  &kp LCTRL  &kp LEFT_ALT  &lt_to_layer_1 6 LANGUAGE_2  &lt 5 SPACE  &lt 9 LANGUAGE_1             &lt 3 ENTER  &mt LEFT_SHIFT SEMICOLON  &kp BACKSPACE  &lt 11 PAGE_UP  &mt LEFT_WIN PAGE_DOWN
             >;
         };
@@ -227,7 +239,7 @@
             bindings = <
 &kp Q      &kp W         &kp E         &kp R                        &kp T                                     &kp Y        &kp U                     &kp I          &kp O           &kp P
 &kp A      &kp S         &kp D         &kp F                        &kp G                                     &kp H        &kp J                     &kp K          &kp L           &kp MINUS
-&mt LEFT_SHIFT Z  &kp X   &kp C         &kp V                        &kp B                                     &mt LEFT_SHIFT SINGLE_QUOTE  &kp N        &kp M                     &kp COMMA      &kp PERIOD      &mt RIGHT_SHIFT SLASH
+&mt_shift LEFT_SHIFT Z &kp X   &kp C         &kp V                        &kp B                                     &mt LEFT_SHIFT SINGLE_QUOTE  &kp N        &kp M                     &kp COMMA      &kp PERIOD      &mt_shift RIGHT_SHIFT SLASH
 &kp LCTRL  &kp LEFT_WIN  &kp LEFT_ALT  &lt_to_layer_0 6 LANGUAGE_2  &lt 4 SPACE  &lt 9 LANGUAGE_1             &lt 2 ENTER  &mt LEFT_SHIFT SEMICOLON  &kp BACKSPACE  &lt 11 PAGE_UP  &lt 10 PAGE_DOWN
             >;
         };
