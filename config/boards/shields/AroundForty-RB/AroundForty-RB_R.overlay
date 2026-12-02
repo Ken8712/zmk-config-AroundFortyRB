@@ -6,13 +6,7 @@
 
 / {
     chosen {
-        af40,cmd-uart = &af40_cmd_uart;
-    };
-};
-
-&zephyr_udc0 {
-    af40_cmd_uart: af40_cmd_uart {
-        compatible = "zephyr,cdc-acm-uart";
+        af40,cmd-uart = &board_cdc_acm_uart;
     };
 };
 

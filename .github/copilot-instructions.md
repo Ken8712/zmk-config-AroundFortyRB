@@ -55,6 +55,6 @@
 - 出力は Bluetooth が既定。USB を挿しても勝手に USB に移らないこと
 
 ## USB コマンド部品
-- `zephyr/module.yml`・ルートの `CMakeLists.txt`・`Kconfig` と `src/af40_cmd*` で左右別の CDC ACM 通信口を追加する（右の Studio とは別）。
+- `zephyr/module.yml`・ルートの `CMakeLists.txt`・`Kconfig` と `src/af40_cmd*` でボードのコンソールの口（`board_cdc_acm_uart`）を兼ねる（右の Studio とは別）。
 - `AF40 WHO` と `AF40 BOOT` のみ完全一致で受け付け、改行終端・CR 無視・32 字超の行破棄。BOOT は応答後に UF2 へ再起動。
 - `tests/af40-cmd-parse/test_parse.c` はホスト gcc、キーマップの Bluetooth 選択は `tests/keymap-same/test_bt_select.py` と native_sim で試験する。
