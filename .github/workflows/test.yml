@@ -61,3 +61,18 @@ jobs:
         with:
           name: test-logs
           path: zmk/app/build/tests/**/*.log
+
+  flash-tool:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: openclaw 側の書き込みの道具（flash.sh）の試験
+        run: bash tests/flash/test_flash.sh
+
+  flash-tool-windows:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: gpd 側の書き込みの道具（af40-flash.ps1、偽の機器）の試験
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/flash/test_flash.ps1

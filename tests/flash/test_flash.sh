@@ -1,0 +1,75 @@
+#!/usr/bin/env bash
+# tools/flash/flash.sh の試験。偽の gh・scp・ssh を PATH の頭に置いて、呼ばれ方を見る。
+set -u
+HERE="$(cd "$(dirname "$0")" && pwd)"
+FLASH="$HERE/../../tools/flash/flash.sh"
+fail=0; pass=0
+T="$(mktemp -d)"; trap 'rm -rf "$T"' EXIT
+mkdir -p "$T/bin"
+# gh run download <run> -R <repo> -D <dir>: FAKE_FILES（改行区切り）を <dir> の下に作る
+cat > "$T/bin/gh" <<'STUB'
+#!/usr/bin/env bash
+echo "gh $*" >> "$FAKE_LOG"
+dir=""; while [ $# -gt 0 ]; do [ "$1" = "-D" ] && dir="$2"; shift; done
+printf '%s\n' "$FAKE_FILES" | while IFS= read -r f; do [ -n "$f" ] || continue; mkdir -p "$dir/$(dirname "$f")"; echo uf2 > "$dir/$f"; done
+STUB
+cat > "$T/bin/scp" <<'STUB'
+#!/usr/bin/env bash
+echo "scp $*" >> "$FAKE_LOG"
+STUB
+cat > "$T/bin/ssh" <<'STUB'
+#!/usr/bin/env bash
+echo "ssh $*" >> "$FAKE_LOG"
+exit "${FAKE_SSH_RC:-0}"
+STUB
+chmod +x "$T/bin/"*
+export PATH="$T/bin:$PATH"
+GOOD='firmware/AroundForty-RB_R rgbled_adapter-xiao_ble__zmk-zmk.uf2
+firmware/AroundForty-RB_L rgbled_adapter-xiao_ble__zmk-zmk.uf2
+firmware/settings_reset-xiao_ble__zmk-zmk.uf2'
+
+run() { bash "$FLASH" "$@" > "$T/out" 2>&1; echo $?; }
+log() { export FAKE_LOG="$T/log.$1"; : > "$FAKE_LOG"; }
+check() { if eval "$2"; then pass=$((pass+1)); else fail=$((fail+1)); echo "FAIL: $1"; echo "--- log"; cat "$FAKE_LOG"; echo "--- out"; cat "$T/out"; fi; }
+
+# downloads the run and picks one L and one R uf2
+export FAKE_FILES="$GOOD"
+log a; rc=$(run 12345 --yes)
+check "downloads the run and picks one L and one R uf2" \
+  '[ "$rc" = 0 ] && grep -q "^gh run download 12345 -R Ken8712/zmk-config-AroundFortyRB -D " "$FAKE_LOG" && grep -q "AroundForty-RB_L.*left.uf2" "$FAKE_LOG" && grep -q "AroundForty-RB_R.*right.uf2" "$FAKE_LOG" && grep -q -- "-LeftUf2 left.uf2 -RightUf2 right.uf2" "$FAKE_LOG"'
+
+# refuses when two R uf2 match
+export FAKE_FILES="$GOOD
+other/AroundForty-RB_R rgbled_adapter-xiao_ble__zmk-zmk.uf2"
+log b; rc=$(run 12345 --yes)
+check "refuses when two R uf2 match" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG" && ! grep -q "^scp" "$FAKE_LOG"'
+
+# never passes settings_reset
+export FAKE_FILES="$GOOD"
+log c; rc=$(run 12345 --yes)
+check "never passes settings_reset" '[ "$rc" = 0 ] && ! grep -q settings_reset "$FAKE_LOG"'
+
+# without --yes only lists
+log d; rc=$(run 12345)
+check "without --yes only lists" '[ "$rc" = 0 ] && grep -q -- "-List" "$FAKE_LOG" && ! grep -q -- "-LeftUf2" "$FAKE_LOG"'
+log e; rc=$(run 12345 --list)
+check "--list only lists" '[ "$rc" = 0 ] && grep -q -- "-List" "$FAKE_LOG" && ! grep -q -- "-LeftUf2" "$FAKE_LOG"'
+
+# passes the gpd tool's exit code through
+export FAKE_SSH_RC=4
+log f; rc=$(run 12345 --yes)
+check "passes the exit code through" '[ "$rc" = 4 ]'
+unset FAKE_SSH_RC
+
+# uses AF40_GPD_HOST
+export AF40_GPD_HOST=gpd-test
+log g; rc=$(run 12345)
+check "uses AF40_GPD_HOST" 'grep -q "^ssh gpd-test" "$FAKE_LOG" && ! grep -q "^ssh gpd-ts" "$FAKE_LOG"'
+unset AF40_GPD_HOST
+
+# missing run id
+log h; rc=$(run )
+check "refuses without a run id" '[ "$rc" != 0 ] && ! grep -q "^gh" "$FAKE_LOG"'
+
+echo "flash.sh: $pass passed, $fail failed"
+[ "$fail" = 0 ]
