@@ -10,6 +10,7 @@ mkdir -p "$T/bin"
 cat > "$T/bin/gh" <<'STUB'
 #!/usr/bin/env bash
 echo "gh $*" >> "$FAKE_LOG"
+if [ "$1 $2" = "run view" ]; then printf '%s\n' "${FAKE_RUN_VIEW:-.github/workflows/build.yml success main abc1234}"; exit 0; fi
 dir=""; while [ $# -gt 0 ]; do [ "$1" = "-D" ] && dir="$2"; shift; done
 printf '%s\n' "$FAKE_FILES" | while IFS= read -r f; do [ -n "$f" ] || continue; mkdir -p "$dir/$(dirname "$f")"; echo uf2 > "$dir/$f"; done
 STUB
@@ -64,8 +65,28 @@ unset FAKE_SSH_RC
 # uses AF40_GPD_HOST
 export AF40_GPD_HOST=gpd-test
 log g; rc=$(run 12345)
-check "uses AF40_GPD_HOST" 'grep -q "^ssh gpd-test" "$FAKE_LOG" && ! grep -q "^ssh gpd-ts" "$FAKE_LOG"'
+check "uses AF40_GPD_HOST" 'grep -q "^ssh .* gpd-test " "$FAKE_LOG" && ! grep -q " gpd-ts" "$FAKE_LOG"'
 unset AF40_GPD_HOST
+
+# refuses a run that is not a successful build
+export FAKE_RUN_VIEW="test success main abc1234"
+log i; rc=$(run 12345 --yes)
+check "refuses a run that is not the build workflow" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG" && ! grep -q "^gh run download" "$FAKE_LOG"'
+export FAKE_RUN_VIEW=".github/workflows/build.yml failure main abc1234"
+log j; rc=$(run 12345 --yes)
+check "refuses a failed build" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG"'
+unset FAKE_RUN_VIEW
+
+# uses a per-run folder on gpd and does not hang on ssh
+export FAKE_FILES="$GOOD"
+log k; rc=$(run 12345 --yes)
+check "uses a per-run folder on gpd" 'grep -q "af40-flash/12345/left.uf2" "$FAKE_LOG" && grep -q "af40-flash/12345/right.uf2" "$FAKE_LOG" && grep -q "BatchMode=yes" "$FAKE_LOG" && grep -q "ConnectTimeout=" "$FAKE_LOG"'
+
+# refuses a non-numeric run id and extra arguments
+log l; rc=$(run abc --yes)
+check "refuses a non-numeric run id" '[ "$rc" != 0 ] && ! grep -q "^gh" "$FAKE_LOG"'
+log m; rc=$(run 12345 --yes extra)
+check "refuses extra arguments" '[ "$rc" != 0 ] && ! grep -q "^gh" "$FAKE_LOG"'
 
 # missing run id
 log h; rc=$(run )

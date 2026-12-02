@@ -63,6 +63,8 @@ jobs:
           path: zmk/app/build/tests/**/*.log
 
   flash-tool:
+    permissions:
+      contents: read
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
@@ -70,6 +72,8 @@ jobs:
         run: bash tests/flash/test_flash.sh
 
   flash-tool-windows:
+    permissions:
+      contents: read
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
