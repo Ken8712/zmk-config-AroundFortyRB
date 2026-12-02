@@ -6,6 +6,13 @@ env:
   ZMK_REF: 6e2ef41e022d555b10f116e395832913f71717b3 # config/west.yml の zmk と揃える
 
 jobs:
+  af40-cmd-parse:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: USB コマンドの読み取りを試験
+        run: gcc -Wall -Werror -o /tmp/af40-cmd-test tests/af40-cmd-parse/test_parse.c src/af40_cmd_parse.c && /tmp/af40-cmd-test
+
   keymap-same:
     runs-on: ubuntu-latest
     steps:
