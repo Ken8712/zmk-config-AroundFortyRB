@@ -8,6 +8,8 @@ env:
 jobs:
   af40-cmd-parse:
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
     steps:
       - uses: actions/checkout@v4
       - name: USB コマンドの読み取りを試験
