@@ -5,5 +5,9 @@ bt 6  # Bluetooth 出力に戻してから 1 番を選択
 bt 9  # Bluetooth 出力に戻してから 4 番を選択
 Setting_Layer 6  # Bluetooth 出力に戻してから 1 番を選択
 Setting_Layer 9  # Bluetooth 出力に戻してから 4 番を選択
+ipad 20  # Z のキーを押したままにすると左 Shift
+windows 20  # Z のキーを押したままにすると左 Shift
+ipad 30  # / のキーを押したままにすると右 Shift
+windows 30  # / のキーを押したままにすると右 Shift
 behavior toggle_layer_on_only  # v0.4 のレイヤーのロック: locking を足す（&to 1 でロックされた Windows から bt0 で抜けるため）
 behavior toggle_layer_off_only  # 同上
