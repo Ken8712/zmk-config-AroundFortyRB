@@ -104,6 +104,7 @@ Check 'a failure on the left reports right done' (($res.rc -eq 5) -and (Said $re
 # flashes right then left
 $res = Invoke-Tool 'ok' (New-Fake 'ok' @($devLeft, $devRight, $devStudio) @($stick)) $flashArgs
 $order = ((Idx $res 'BOOT COM14') -lt (Idx $res "COPY $uf2Right F:")) -and ((Idx $res "COPY $uf2Right F:") -lt (Idx $res 'BOOT COM13')) -and ((Idx $res 'BOOT COM13') -lt (Idx $res "COPY $uf2Left F:"))
+Check 'BOOT waits for the acknowledgement' ((Said $res '[[]R[]] BOOT acknowledged*') -and (Said $res '[[]L[]] BOOT acknowledged*')) $res
 Check 'flashes right then left' (($res.rc -eq 0) -and ((Idx $res 'BOOT COM14') -ge 0) -and $order -and -not (Has $res 'BOOT COM15') -and (Said $res 'STATUS R=done L=done*')) $res
 
 # refuses when two ports claim the same side
