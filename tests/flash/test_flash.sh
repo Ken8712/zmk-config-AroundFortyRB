@@ -21,7 +21,19 @@ STUB
 cat > "$T/bin/ssh" <<'STUB'
 #!/usr/bin/env bash
 echo "ssh $*" >> "$FAKE_LOG"
+last="${@: -1}"
+if [ "$last" = exit ]; then exit "${FAKE_SSH_PROBE_RC:-0}"; fi
 exit "${FAKE_SSH_RC:-0}"
+STUB
+cat > "$T/bin/git" <<'STUB'
+#!/usr/bin/env bash
+echo "git $*" >> "$FAKE_LOG"
+case "$*" in
+  *"rev-parse --short=7 HEAD"*) echo "${FAKE_GIT_SHA:-9f8e7d6}" ;;
+  *"rev-parse --abbrev-ref HEAD"*) echo "${FAKE_GIT_BRANCH:-main}" ;;
+  *"status --porcelain"*) [ -n "${FAKE_GIT_DIRTY:-}" ] && echo " M tools/flash/flash.sh" ;;
+esac
+exit 0
 STUB
 chmod +x "$T/bin/"*
 export PATH="$T/bin:$PATH"
@@ -43,7 +55,7 @@ check "downloads the run and picks one L and one R uf2" \
 export FAKE_FILES="$GOOD
 other/AroundForty-RB_R rgbled_adapter-xiao_ble__zmk-zmk.uf2"
 log b; rc=$(run 12345 --yes)
-check "refuses when two R uf2 match" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG" && ! grep -q "^scp" "$FAKE_LOG"'
+check "refuses when two R uf2 match" '[ "$rc" != 0 ] && ! grep -q "mkdir" "$FAKE_LOG" && ! grep -q "^scp" "$FAKE_LOG"'
 
 # never passes settings_reset
 export FAKE_FILES="$GOOD"
@@ -71,10 +83,10 @@ unset AF40_GPD_HOST
 # refuses a run that is not a successful build
 export FAKE_RUN_VIEW="test success main abc1234"
 log i; rc=$(run 12345 --yes)
-check "refuses a run that is not the build workflow" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG" && ! grep -q "^gh run download" "$FAKE_LOG"'
+check "refuses a run that is not the build workflow" '[ "$rc" != 0 ] && ! grep -q "mkdir" "$FAKE_LOG" && ! grep -q "^gh run download" "$FAKE_LOG"'
 export FAKE_RUN_VIEW=".github/workflows/build.yml failure main abc1234"
 log j; rc=$(run 12345 --yes)
-check "refuses a failed build" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG"'
+check "refuses a failed build" '[ "$rc" != 0 ] && ! grep -q "mkdir" "$FAKE_LOG" && ! grep -q "^scp" "$FAKE_LOG"'
 unset FAKE_RUN_VIEW
 
 # uses a per-run folder on gpd and does not hang on ssh
@@ -91,6 +103,33 @@ check "refuses extra arguments" '[ "$rc" != 0 ] && ! grep -q "^gh" "$FAKE_LOG"'
 # missing run id
 log h; rc=$(run )
 check "refuses without a run id" '[ "$rc" != 0 ] && ! grep -q "^gh" "$FAKE_LOG"'
+
+# gpd unreachable: stops before sending anything, exit 6
+export FAKE_SSH_PROBE_RC=255
+log n; rc=$(run 12345 --yes)
+check "unreachable gpd stops before scp with exit 6" '[ "$rc" = 6 ] && ! grep -q "^scp" "$FAKE_LOG" && ! grep -q -- "-LeftUf2" "$FAKE_LOG" && ! grep -q "^gh run view" "$FAKE_LOG" && ! grep -q "^gh run download" "$FAKE_LOG" && grep -q "gpd に届かない" "$T/out"'
+unset FAKE_SSH_PROBE_RC
+log n2; rc=$(run 12345 --yes)
+check "ssh and scp carry ServerAliveInterval" 'grep "^scp" "$FAKE_LOG" | grep -q "ServerAliveInterval=5" && grep "^ssh.*mkdir" "$FAKE_LOG" | grep -q "ServerAliveCountMax=3"'
+
+# prints the tool commit on the first line
+log o; rc=$(run 12345)
+check "prints tool commit first" '[ "$rc" = 0 ] && [ "$(head -1 "$T/out")" = "tool 9f8e7d6" ]'
+
+# --yes refuses outside main / when dirty; the env lifts the branch check
+export FAKE_GIT_BRANCH=feature
+log p; rc=$(run 12345 --yes)
+check "--yes refuses outside main" '[ "$rc" = 1 ] && ! grep -q "^ssh" "$FAKE_LOG" && ! grep -q "^scp" "$FAKE_LOG"'
+log q; rc=$(run 12345)
+check "--list is allowed outside main" '[ "$rc" = 0 ]'
+export AF40_FLASH_ALLOW_BRANCH=1
+log r; rc=$(run 12345 --yes)
+check "--yes on a branch with AF40_FLASH_ALLOW_BRANCH=1 proceeds" '[ "$rc" = 0 ] && grep -q -- "-LeftUf2 left.uf2" "$FAKE_LOG"'
+unset AF40_FLASH_ALLOW_BRANCH FAKE_GIT_BRANCH
+export FAKE_GIT_DIRTY=1
+log s; rc=$(run 12345 --yes)
+check "--yes refuses a dirty working copy" '[ "$rc" = 1 ] && ! grep -q "^ssh" "$FAKE_LOG"'
+unset FAKE_GIT_DIRTY
 
 echo "flash.sh: $pass passed, $fail failed"
 [ "$fail" = 0 ]

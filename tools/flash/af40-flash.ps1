@@ -8,10 +8,12 @@
 # The right half also has a ZMK Studio port: it never answers, and its framing discards bytes until SOF (0xAB).
 # Exit:
 #   0 done (both halves answered WHO again)
+#   1 nothing flashed: the lock folder/file could not be created, or an unexpected error before BOOT
 #   2 nothing flashed: bad arguments, or not exactly one L and one R port
 #   3 nothing flashed: a XIAO-SENSE drive already exists
 #   4 a half did not answer WHO after flashing
 #   5 stopped after a BOOT was sent (drive did not appear / no INFO_UF2.TXT / copy failed / drive stayed / error)
+#   7 nothing done: another run (also -List) holds the lock (%LOCALAPPDATA%\af40-flash\lock; one older than 30 min is taken over)
 # After any BOOT a line "STATUS R=<state> L=<state>" is printed (not-started / in-progress / done).
 # Recovery for a half left in-progress: double-press its reset, copy the previous uf2 onto XIAO-SENSE by hand.
 # ASCII only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
@@ -24,6 +26,7 @@ param(
   [int]$DriveTimeoutSec = 60,
   [int]$GoneTimeoutSec = 30,
   [int]$BackTimeoutSec = 30,
+  [string]$LockDir,   # tests only: folder for the lock file (default %LOCALAPPDATA%\af40-flash)
   [string]$Fake,      # tests only: JSON describing raw fake devices and disks
   [string]$FakeLog    # tests only: actions are appended here
 )
@@ -36,6 +39,7 @@ $script:fakeState = $null
 if ($Fake) {
   $script:fakeState = Get-Content -Raw -Path $Fake | ConvertFrom-Json
   foreach ($dev in @($script:fakeState.devices)) { $dev | Add-Member -NotePropertyName present -NotePropertyValue $true }
+  $script:fakeBooted = @()
   $script:fakeDisks = New-Object System.Collections.ArrayList
   foreach ($disk in @($script:fakeState.disks)) {
     if ($disk) { [void]$script:fakeDisks.Add([pscustomobject]@{ DeviceID = $disk.DeviceID; VolumeName = $disk.VolumeName; info = $true; dev = $null }) }
@@ -54,6 +58,14 @@ function Get-RawDisks {
 function Test-Uf2Info([string]$drive) {
   if ($script:fakeState) { return [bool](($script:fakeDisks | Where-Object { $_.DeviceID -eq $drive } | Select-Object -First 1).info) }
   return (Test-Path -LiteralPath "$drive\INFO_UF2.TXT")
+}
+function Get-Uf2InfoLines([string]$drive) {
+  if ($script:fakeState) {
+    $disk = $script:fakeDisks | Where-Object { $_.DeviceID -eq $drive } | Select-Object -First 1
+    if ($disk.dev -and $disk.dev.infoText) { return @($disk.dev.infoText | ForEach-Object { "$_" }) }
+    return @()
+  }
+  return @(Get-Content -LiteralPath "$drive\INFO_UF2.TXT")
 }
 function Copy-Raw([string]$uf2, [string]$drive) {
   if ($script:fakeState) {
@@ -75,9 +87,11 @@ function Send-Raw([string]$port, [string]$line, [bool]$read, [string]$stopAt = '
     Write-FakeLog ("{0} {1}" -f ($line -replace '^AF40 ', ''), $port)
     $dev = $script:fakeState.devices | Where-Object { $_.com -eq $port -and $_.present } | Select-Object -First 1
     if (-not $dev -or -not $dev.who) { return @() }
+    if ($dev.muteAfterBoot -and ($script:fakeBooted -contains $dev.muteAfterBoot)) { return @() }   # tests only
     if ($line -eq 'AF40 WHO') { return @($dev.who) }
     if ($line -eq 'AF40 BOOT' -and $dev.boots) {
-      $dev.present = $false
+      if (-not $dev.stays) { $dev.present = $false }
+      $script:fakeBooted += $port
       if ($read) { $ack = @('AF40 OK') } else { $ack = @() }
       [void]$script:fakeDisks.Add([pscustomobject]@{ DeviceID = 'F:'; VolumeName = $DriveLabel; info = $dev.info; dev = $dev })
       return $ack
@@ -132,8 +146,11 @@ function Wait-Until([int]$sec, [scriptblock]$cond) {
 
 $script:state = [ordered]@{ R = 'not-started'; L = 'not-started' }
 $script:booted = $false
+$script:lockPath = $null
+function Remove-Lock { if ($script:lockPath) { Remove-Item -LiteralPath $script:lockPath -Force -ErrorAction SilentlyContinue; $script:lockPath = $null } }
 function Stop-With([int]$code, [string]$msg) {
   Write-Host "STOP ($code): $msg"
+  Remove-Lock
   if ($script:booted) {
     Write-Host ("STATUS R={0} L={1}" -f $script:state.R, $script:state.L)
     Write-Host 'RECOVER: for a half that is in-progress, double-press its reset and copy the previous uf2 onto XIAO-SENSE'
@@ -148,6 +165,28 @@ if (-not $List) {
   $RightUf2 = (Resolve-Path -LiteralPath $RightUf2).Path
 }
 
+if (-not $LockDir) { $LockDir = Join-Path $env:LOCALAPPDATA 'af40-flash' }
+$lockFile = Join-Path $LockDir 'lock'
+try { New-Item -ItemType Directory -Path $LockDir -Force -ErrorAction Stop | Out-Null } catch { Stop-With 1 "cannot create $LockDir : $($_.Exception.Message)" }
+$got = $false
+foreach ($try in 1, 2) {
+  try {
+    New-Item -ItemType File -Path $lockFile -ErrorAction Stop -Value ("pid={0} time={1}" -f $PID, (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')) | Out-Null
+    $got = $true; break
+  } catch {
+    $errMsg = $_.Exception.Message
+    $old = Get-Item -LiteralPath $lockFile -ErrorAction SilentlyContinue
+    if (-not $old) { Stop-With 1 "cannot create the lock ${lockFile}: $errMsg" }
+    if ($try -eq 1 -and $old.LastWriteTime -lt (Get-Date).AddMinutes(-30)) { Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue }
+    else {
+      $ageMin = [int]((Get-Date) - $old.LastWriteTime).TotalMinutes
+      Stop-With 7 "another run holds the lock ($lockFile, $ageMin min old); nothing done. If no run is active, delete $lockFile"
+    }
+  }
+}
+if (-not $got) { Stop-With 7 "could not take the lock ($lockFile); nothing done. If no run is active, delete $lockFile" }
+$script:lockPath = $lockFile
+try {
 $halves = Get-Halves
 if ($List) {
   foreach ($s in 'L', 'R') { foreach ($p in $halves[$s]) { Write-Output ([pscustomobject][ordered]@{ side = $s; port = $p } | ConvertTo-Json -Compress) } }
@@ -171,6 +210,12 @@ try {
     $drive = Wait-Until $DriveTimeoutSec { $d = @(Get-XiaoDrives); if ($d.Count -eq 1) { $d[0] } }
     if (-not $drive) { Stop-With 5 "[$side] $DriveLabel drive did not appear within $DriveTimeoutSec s" }
     if (-not (Test-Uf2Info $drive)) { Stop-With 5 "[$side] $drive has no INFO_UF2.TXT; not copying" }
+    # the drive must belong to this half: its own port is gone, and the other half still answers
+    $after = Get-Halves
+    if ($after[$side].Count -ne 0) { Stop-With 5 "[$side] its port still answers WHO after BOOT ($($after[$side] -join ',')); the drive may belong to the other half; not copying" }
+    $otherSide = $(if ($side -eq 'R') { 'L' } else { 'R' })
+    if ($after[$otherSide].Count -ne 1) { Stop-With 5 "[$side] the $otherSide half does not answer WHO now; the drive may be the $otherSide one; not copying" }
+    foreach ($infoLine in (Get-Uf2InfoLines $drive)) { Write-Host "INFO $infoLine" }
     Write-Host "[$side] copy $($step.uf2) -> $drive"
     $copyError = $null
     # the drive vanishes when the copy completes; an error at that moment is expected
@@ -188,3 +233,4 @@ try {
 Write-Host ("STATUS R={0} L={1}" -f $script:state.R, $script:state.L)
 Write-Host 'DONE: right and left flashed'
 exit 0
+} finally { Remove-Lock }

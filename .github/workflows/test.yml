@@ -92,6 +92,15 @@ jobs:
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/flash/test_flash.ps1
 
+  draw:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 前後の表（keymap_diff.py）の試験
+        run: python3 -m unittest discover tests/draw
+
   publish:
     permissions:
       contents: read
