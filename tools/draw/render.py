@@ -128,7 +128,7 @@ def main():
     before, after = parse(sys.argv[1])[0], parse(sys.argv[2])[0]
     body = svg(before, after, physical(sys.argv[3]))
     if body is None:
-        print("png は作らない: キーの変わったレイヤーが無い（レイヤー全体の増減だけ。表を見る）")
+        print("png は作らない: キーの変わったレイヤーが無い（レイヤー全体の増減だけ。表を見る）", file=sys.stderr)
         return 0
     open(sys.argv[4], "w", encoding="utf-8").write(body)
     return 0

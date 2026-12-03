@@ -4,6 +4,7 @@
 # Protocol (firmware module af40_cmd): one line ending in "\n".
 #   "AF40 WHO"  -> "AF40 L 1" / "AF40 R 1"
 #   "AF40 BOOT" -> "AF40 OK", then reboot into the UF2 bootloader (drive XIAO-SENSE with INFO_UF2.TXT)
+#                  or "AF40 NG" (the boot mode could not be set): the half does NOT reboot, nothing is written
 # Only USB VID 1D50 / PID 615E ports are opened, and BOOT goes only to a port that answered WHO.
 # The right half also has a ZMK Studio port: it never answers, and its framing discards bytes until SOF (0xAB).
 # Exit:
@@ -12,7 +13,7 @@
 #   2 nothing flashed: bad arguments, or not exactly one L and one R port
 #   3 nothing flashed: a XIAO-SENSE drive already exists
 #   4 a half did not answer WHO after flashing
-#   5 stopped after a BOOT was sent (drive did not appear / no INFO_UF2.TXT / copy failed / drive stayed / error)
+#   5 stopped after a BOOT was sent (answered AF40 NG / drive did not appear / no INFO_UF2.TXT / copy failed / drive stayed / error)
 #   7 nothing done: another run (also -List) holds the lock (%LOCALAPPDATA%\af40-flash\lock; one older than 30 min is taken over)
 # After any BOOT a line "STATUS R=<state> L=<state>" is printed (not-started / in-progress / done).
 # Recovery for a half left in-progress: double-press its reset, copy the previous uf2 onto XIAO-SENSE by hand.
@@ -79,9 +80,9 @@ function Copy-Raw([string]$uf2, [string]$drive) {
   }
   Copy-Item -LiteralPath $uf2 -Destination "$drive\"
 }
-function Send-Raw([string]$port, [string]$line, [bool]$read, [string]$stopAt = '') {
+function Send-Raw([string]$port, [string]$line, [bool]$read, [string[]]$stopAt = @()) {
   # sends "\n<line>\n" (the leading newline flushes any half line left in the firmware's parser)
-  # returns the lines read back within 500 ms when $read (stops early at a line equal to $stopAt)
+  # returns the lines read back within 500 ms when $read (stops early at a line equal to one of $stopAt)
   # Never close right after Write: closing may drop bytes not yet sent (BOOT was lost that way, 2026-12-02)
   if ($script:fakeState) {
     Write-FakeLog ("{0} {1}" -f ($line -replace '^AF40 ', ''), $port)
@@ -90,6 +91,10 @@ function Send-Raw([string]$port, [string]$line, [bool]$read, [string]$stopAt = '
     if ($dev.muteAfterBoot -and ($script:fakeBooted -contains $dev.muteAfterBoot)) { return @() }   # tests only
     if ($line -eq 'AF40 WHO') { return @($dev.who) }
     if ($line -eq 'AF40 BOOT' -and $dev.boots) {
+      if ($dev.ng) {   # tests only: the firmware could not set the boot mode; it stays up and shows no drive
+        $script:fakeBooted += $port
+        if ($read) { return @('AF40 NG') } else { return @() }
+      }
       if (-not $dev.stays) { $dev.present = $false }
       $script:fakeBooted += $port
       if ($read) { $ack = @('AF40 OK') } else { $ack = @() }
@@ -112,7 +117,7 @@ function Send-Raw([string]$port, [string]$line, [bool]$read, [string]$stopAt = '
       while ((Get-Date) -lt $until) {
         try {
           $one = ([string]$sp.ReadLine()).TrimEnd([char]13); $got += $one
-          if ($stopAt -and $one -ceq $stopAt) { break }
+          if ($stopAt -ccontains $one) { break }
         } catch [System.TimeoutException] { }
       }
     }
@@ -205,7 +210,12 @@ try {
     if ((Get-XiaoDrives).Count -ne 0) { Stop-With ($(if ($script:booted) { 5 } else { 3 })) "a $DriveLabel drive already exists; unplug it first" }
     Write-Host "[$side] BOOT on $($ports[0])"
     $script:booted = $true; $script:state[$side] = 'in-progress'
-    $ack = @(Send-Raw $ports[0] 'AF40 BOOT' $true 'AF40 OK')
+    $ack = @(Send-Raw $ports[0] 'AF40 BOOT' $true @('AF40 OK', 'AF40 NG'))
+    if ($ack -ccontains 'AF40 NG') {
+      # the firmware could not set the boot mode and did not reboot: the half is untouched, no drive will come
+      $script:state[$side] = 'not-started'
+      Stop-With 5 "[$side] answered AF40 NG: the boot mode could not be set; the half did not reboot; nothing copied"
+    }
     if ($ack -ccontains 'AF40 OK') { Write-Host "[$side] BOOT acknowledged (AF40 OK)" } else { Write-Host "[$side] BOOT not acknowledged; waiting for the drive anyway" }
     $drive = Wait-Until $DriveTimeoutSec { $d = @(Get-XiaoDrives); if ($d.Count -eq 1) { $d[0] } }
     if (-not $drive) { Stop-With 5 "[$side] $DriveLabel drive did not appear within $DriveTimeoutSec s" }
