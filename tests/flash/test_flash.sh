@@ -55,7 +55,7 @@ check "downloads the run and picks one L and one R uf2" \
 export FAKE_FILES="$GOOD
 other/AroundForty-RB_R rgbled_adapter-xiao_ble__zmk-zmk.uf2"
 log b; rc=$(run 12345 --yes)
-check "refuses when two R uf2 match" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG" && ! grep -q "^scp" "$FAKE_LOG"'
+check "refuses when two R uf2 match" '[ "$rc" != 0 ] && ! grep -q "mkdir" "$FAKE_LOG" && ! grep -q "^scp" "$FAKE_LOG"'
 
 # never passes settings_reset
 export FAKE_FILES="$GOOD"
@@ -83,10 +83,10 @@ unset AF40_GPD_HOST
 # refuses a run that is not a successful build
 export FAKE_RUN_VIEW="test success main abc1234"
 log i; rc=$(run 12345 --yes)
-check "refuses a run that is not the build workflow" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG" && ! grep -q "^gh run download" "$FAKE_LOG"'
+check "refuses a run that is not the build workflow" '[ "$rc" != 0 ] && ! grep -q "mkdir" "$FAKE_LOG" && ! grep -q "^gh run download" "$FAKE_LOG"'
 export FAKE_RUN_VIEW=".github/workflows/build.yml failure main abc1234"
 log j; rc=$(run 12345 --yes)
-check "refuses a failed build" '[ "$rc" != 0 ] && ! grep -q "^ssh" "$FAKE_LOG"'
+check "refuses a failed build" '[ "$rc" != 0 ] && ! grep -q "mkdir" "$FAKE_LOG" && ! grep -q "^scp" "$FAKE_LOG"'
 unset FAKE_RUN_VIEW
 
 # uses a per-run folder on gpd and does not hang on ssh
@@ -107,8 +107,10 @@ check "refuses without a run id" '[ "$rc" != 0 ] && ! grep -q "^gh" "$FAKE_LOG"'
 # gpd unreachable: stops before sending anything, exit 6
 export FAKE_SSH_PROBE_RC=255
 log n; rc=$(run 12345 --yes)
-check "unreachable gpd stops before scp with exit 6" '[ "$rc" = 6 ] && ! grep -q "^scp" "$FAKE_LOG" && ! grep -q -- "-LeftUf2" "$FAKE_LOG" && grep -q "gpd に届かない" "$T/out"'
+check "unreachable gpd stops before scp with exit 6" '[ "$rc" = 6 ] && ! grep -q "^scp" "$FAKE_LOG" && ! grep -q -- "-LeftUf2" "$FAKE_LOG" && ! grep -q "^gh run view" "$FAKE_LOG" && ! grep -q "^gh run download" "$FAKE_LOG" && grep -q "gpd に届かない" "$T/out"'
 unset FAKE_SSH_PROBE_RC
+log n2; rc=$(run 12345 --yes)
+check "ssh and scp carry ServerAliveInterval" 'grep "^scp" "$FAKE_LOG" | grep -q "ServerAliveInterval=5" && grep "^ssh.*mkdir" "$FAKE_LOG" | grep -q "ServerAliveCountMax=3"'
 
 # prints the tool commit on the first line
 log o; rc=$(run 12345)

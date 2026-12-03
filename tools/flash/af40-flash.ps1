@@ -11,8 +11,8 @@
 #   2 nothing flashed: bad arguments, or not exactly one L and one R port
 #   3 nothing flashed: a XIAO-SENSE drive already exists
 #   4 a half did not answer WHO after flashing
-#   7 nothing done: another run holds the lock (%LOCALAPPDATA%\af40-flash\lock; one older than 30 min is taken over)
 #   5 stopped after a BOOT was sent (drive did not appear / no INFO_UF2.TXT / copy failed / drive stayed / error)
+#   7 nothing done: another run (also -List) holds the lock (%LOCALAPPDATA%\af40-flash\lock; one older than 30 min is taken over)
 # After any BOOT a line "STATUS R=<state> L=<state>" is printed (not-started / in-progress / done).
 # Recovery for a half left in-progress: double-press its reset, copy the previous uf2 onto XIAO-SENSE by hand.
 # ASCII only: Windows PowerShell 5.1 reads BOM-less files as ANSI.
@@ -161,21 +161,28 @@ if (-not $List) {
   $RightUf2 = (Resolve-Path -LiteralPath $RightUf2).Path
 }
 
-if (-not $List) {
-  if (-not $LockDir) { $LockDir = Join-Path $env:LOCALAPPDATA 'af40-flash' }
-  $lockFile = Join-Path $LockDir 'lock'
-  New-Item -ItemType Directory -Path $LockDir -Force | Out-Null
-  $got = $false
-  foreach ($try in 1, 2) {
-    try { New-Item -ItemType File -Path $lockFile -ErrorAction Stop | Out-Null; $got = $true; break } catch {
-      $old = Get-Item -LiteralPath $lockFile -ErrorAction SilentlyContinue
-      if ($try -eq 1 -and $old -and $old.LastWriteTime -lt (Get-Date).AddMinutes(-30)) { Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue }
-      else { break }
+if (-not $LockDir) { $LockDir = Join-Path $env:LOCALAPPDATA 'af40-flash' }
+$lockFile = Join-Path $LockDir 'lock'
+try { New-Item -ItemType Directory -Path $LockDir -Force -ErrorAction Stop | Out-Null } catch { Stop-With 1 "cannot create $LockDir : $($_.Exception.Message)" }
+$got = $false
+foreach ($try in 1, 2) {
+  try {
+    New-Item -ItemType File -Path $lockFile -ErrorAction Stop -Value ("pid={0} time={1}" -f $PID, (Get-Date -Format 'yyyy-MM-ddTHH:mm:ss')) | Out-Null
+    $got = $true; break
+  } catch {
+    $errMsg = $_.Exception.Message
+    $old = Get-Item -LiteralPath $lockFile -ErrorAction SilentlyContinue
+    if (-not $old) { Stop-With 1 "cannot create the lock ${lockFile}: $errMsg" }
+    if ($try -eq 1 -and $old.LastWriteTime -lt (Get-Date).AddMinutes(-30)) { Remove-Item -LiteralPath $lockFile -Force -ErrorAction SilentlyContinue }
+    else {
+      $ageMin = [int]((Get-Date) - $old.LastWriteTime).TotalMinutes
+      Stop-With 7 "another run holds the lock ($lockFile, $ageMin min old); nothing done. If no run is active, delete $lockFile"
     }
   }
-  if (-not $got) { Stop-With 7 "another run holds the lock ($lockFile); nothing done" }
-  $script:lockPath = $lockFile
 }
+if (-not $got) { Stop-With 7 "could not take the lock ($lockFile); nothing done. If no run is active, delete $lockFile" }
+$script:lockPath = $lockFile
+try {
 $halves = Get-Halves
 if ($List) {
   foreach ($s in 'L', 'R') { foreach ($p in $halves[$s]) { Write-Output ([pscustomobject][ordered]@{ side = $s; port = $p } | ConvertTo-Json -Compress) } }
@@ -199,10 +206,11 @@ try {
     $drive = Wait-Until $DriveTimeoutSec { $d = @(Get-XiaoDrives); if ($d.Count -eq 1) { $d[0] } }
     if (-not $drive) { Stop-With 5 "[$side] $DriveLabel drive did not appear within $DriveTimeoutSec s" }
     if (-not (Test-Uf2Info $drive)) { Stop-With 5 "[$side] $drive has no INFO_UF2.TXT; not copying" }
-    # the drive must belong to this half: its own port is gone, and (for right) the left still answers
+    # the drive must belong to this half: its own port is gone, and the other half still answers
     $after = Get-Halves
     if ($after[$side].Count -ne 0) { Stop-With 5 "[$side] its port still answers WHO after BOOT ($($after[$side] -join ',')); the drive may belong to the other half; not copying" }
-    if ($side -eq 'R' -and $after.L.Count -ne 1) { Stop-With 5 "[$side] the left half does not answer WHO now; the drive may be the left one; not copying" }
+    $otherSide = $(if ($side -eq 'R') { 'L' } else { 'R' })
+    if ($after[$otherSide].Count -ne 1) { Stop-With 5 "[$side] the $otherSide half does not answer WHO now; the drive may be the $otherSide one; not copying" }
     foreach ($infoLine in (Get-Uf2InfoLines $drive)) { Write-Host "INFO $infoLine" }
     Write-Host "[$side] copy $($step.uf2) -> $drive"
     $copyError = $null
@@ -219,6 +227,6 @@ try {
   Stop-With ($(if ($script:booted) { 5 } else { 1 })) "unexpected error: $($_.Exception.Message)"
 }
 Write-Host ("STATUS R={0} L={1}" -f $script:state.R, $script:state.L)
-Remove-Lock
 Write-Host 'DONE: right and left flashed'
 exit 0
+} finally { Remove-Lock }

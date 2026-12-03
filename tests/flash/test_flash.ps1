@@ -44,6 +44,7 @@ function Check($name, [bool]$ok, $res) {
 }
 function Idx($res, $line) { return [array]::IndexOf([string[]]$res.log, $line) }
 function Has($res, $pattern) { return [bool]($res.log | Where-Object { $_ -like $pattern }) }
+function OutIdx($res, $pattern) { for ($i = 0; $i -lt $res.out.Count; $i++) { if ($res.out[$i] -like $pattern) { return $i } }; return -1 }
 function Said($res, $pattern) { return [bool]($res.out | Where-Object { $_ -like $pattern }) }
 $flashArgs = @('-LeftUf2', $uf2Left, '-RightUf2', $uf2Right)
 
@@ -120,12 +121,26 @@ Check 'checks arguments before touching any port' (($res.rc -eq 2) -and ($res.lo
 # prints INFO_UF2.TXT lines before the copy
 $devRightInfo = Dev 'COM14' 'AF40 R 1' @{ infoText = @('UF2 Bootloader 0.9.0', 'SoftDevice: S140 7.3.0') }
 $res = Invoke-Tool 'info' (New-Fake 'info' @($devLeft, $devRightInfo) @()) $flashArgs
-Check 'prints INFO_UF2 lines before copy' ((Said $res 'INFO SoftDevice: S140 7.3.0') -and (Said $res 'INFO UF2 Bootloader 0.9.0') -and ((Idx $res "COPY $uf2Right F:") -ge 0) -and ($res.rc -eq 0)) $res
+Check 'prints INFO_UF2 lines before copy' ((OutIdx $res 'INFO SoftDevice: S140 7.3.0') -ge 0) -and ((OutIdx $res 'INFO UF2 Bootloader 0.9.0') -ge 0) -and ((OutIdx $res 'INFO SoftDevice: S140 7.3.0') -lt (OutIdx $res '[[]R[]] copy *')) -and ((OutIdx $res '[[]R[]] copy *') -ge 0) -and ($res.rc -eq 0) $res
 
 # refuses a drive when the side's own port still answers (the drive may belong to the other half)
 $devRightStill = Dev 'COM14' 'AF40 R 1' @{ stays = $true }
 $res = Invoke-Tool 'still' (New-Fake 'still' @($devLeft, $devRightStill) @()) $flashArgs
 Check 'refuses drive when own port still answers' (($res.rc -eq 5) -and -not (Has $res 'COPY*') -and (Said $res 'STATUS R=in-progress L=not-started*')) $res
+
+# the left step also checks that right answers (right is back by then)
+$res = Invoke-Tool 'leftsym' (New-Fake 'leftsym' @($devLeft, $devRight) @()) $flashArgs
+Check 'left step checks the right half too' (($res.rc -eq 0) -and (@($res.log | Select-Object -Skip ((Idx $res 'BOOT COM13') + 1) | Where-Object { $_ -eq 'WHO COM14' }).Count -ge 1)) $res
+
+# -List also respects the lock; the message shows the age and a hint
+New-Item -ItemType Directory -Path $script:lockDir -Force | Out-Null
+$lockPath = Join-Path $script:lockDir 'lock'
+Set-Content -Path $lockPath -Value 'pid=1 time=x'
+$res = Invoke-Tool 'listlock' (New-Fake 'listlock' @($devLeft, $devRight) @()) @('-List')
+Check '-List exits 7 while locked and opens nothing' (($res.rc -eq 7) -and ($res.log.Count -eq 0) -and (Said $res '*min old*delete*')) $res
+Remove-Item -Force $lockPath
+$res = Invoke-Tool 'listfree' (New-Fake 'listfree' @($devLeft, $devRight) @()) @('-List')
+Check '-List releases the lock' (($res.rc -eq 0) -and -not (Test-Path $lockPath)) $res
 
 # a second run while locked exits 7 without touching anything
 New-Item -ItemType Directory -Path $script:lockDir -Force | Out-Null

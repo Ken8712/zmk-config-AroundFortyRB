@@ -15,7 +15,7 @@ set -euo pipefail
 
 REPO="Ken8712/zmk-config-AroundFortyRB"
 HOST="${AF40_GPD_HOST:-gpd-ts}"
-SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10)
+SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 run_id="${1:-}"
@@ -36,6 +36,10 @@ if [[ "$mode" == --yes ]]; then
     echo "作業コピーに未コミットの変更がある。止めます" >&2; exit 1
   fi
 fi
+
+if ! ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$HOST" exit; then
+  echo "gpd に届かない（眠っている・ネットに居ない見込み）。gpd の電源ボタンで起こしてから、もう一度" >&2; exit 6
+fi  # 最初に: 届かなければ何も取らない・送らない
 
 # どの run か: build の workflow で成功した物だけ
 read -r wf concl branch sha < <(gh run view "$run_id" -R "$REPO" \
@@ -60,10 +64,6 @@ pick() {  # pick <L|R> → ちょうど 1 つの uf2 のパス
 left="$(pick L)" || exit 1
 right="$(pick R)" || exit 1
 echo "uf2: 左 $(basename "$left") / 右 $(basename "$right")"
-
-if ! ssh -o BatchMode=yes -o ConnectTimeout=8 "$HOST" exit; then
-  echo "gpd に届かない（眠っている・ネットに居ない見込み）。gpd の電源ボタンで起こしてから、もう一度" >&2; exit 6
-fi
 
 ssh "${SSH_OPTS[@]}" "$HOST" "mkdir -p '$REMOTE_DIR'"
 scp -q "${SSH_OPTS[@]}" "$HERE/af40-flash.ps1" "$HOST:$REMOTE_DIR/af40-flash.ps1"
