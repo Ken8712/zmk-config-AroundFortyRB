@@ -8,8 +8,7 @@
 - けんさんへの問いは q で出す: `node ~/.claude/rules/questions/q.mjs add --draft --session <自分の名前> --ledger D-xxxx --kind ok|choose …`。番号を Deal に SendMessage で渡す。答えを受けたら `q.mjs received <番号>`
 - けんさんの手を借りること（キーボードを挿す・リセットを 2 回押す・iPad で試す・gpd を起こす）は、Deal への頼み（③）にする。Deal が 🫱 の頼みにする。自分で頼みの文を q で出さない
 - **書き込み（gpd の `--yes`・iPad への USB・iPad への Bluetooth）は、必ず OK の問いの後だけ**
-- **ファームの PR を main に入れるのも、表と図を添えた OK の問いの後だけ**。添付は `q.mjs add … --file <md または png のパス>`（何度でも付けられる）
-- ファームの PR は OK の問いの後にだけ merge する（道具だけの PR は計画の決まりに従う）
+- **ファームの PR を main に入れるのも、表と図を添えた OK の問いの後だけ**（merge も同じ。道具だけの PR は計画の決まりに従う）。添付は `q.mjs add … --file <md または png のパス>`（何度でも付けられる）
 - Copilot に直しを頼むときは、PR のコメントを `@copilot` で始める
 
 ## 1 件の流れ（ふだんの道）
@@ -17,20 +16,20 @@
 2. **Issue を書く**（型は下の表。すべて埋める）: `gh issue create -R Ken8712/zmk-config-AroundFortyRB --title … --body-file …`
 3. **Copilot に割り当て**: `gh issue edit <n> -R Ken8712/zmk-config-AroundFortyRB --add-assignee @copilot`（割り当てで PR ができる）
 4. **PR の差分と Actions を見る**: `gh pr diff <PR> -R …`、`gh pr checks <PR> -R …`（`build` の 3 つと `test` が通ること）。説明に BLE の Kconfig の値の確かめがあるか見る。足りなければ PR にコメントで直しを頼む
-5. **表と図**: `bash tools/draw/draw.sh main <PR の枝 or sha> <出力の頭>` → `<頭>.md`（変わったキーの表）と `<頭>.png`（変わったレイヤーの前後）。変わりが無ければ md だけ。想定と違うキーが変わっていたら、問いの前に Copilot へ直しを頼む
+5. **表と図**: 先に `git fetch origin`（Copilot の枝は手元に無い）。`bash tools/draw/draw.sh origin/main origin/<PR の枝> <出力の頭>`（枝の名前は `gh pr view <PR> -R … --json headRefName -q .headRefName`。sha でもよい） → `<頭>.md`（変わったキーの表）と `<頭>.png`（変わったレイヤーの前後）。変わりが無ければ md だけ。想定と違うキーが変わっていたら、問いの前に Copilot へ直しを頼む
 6. **OK の問い（PR を main に）**: `--kind ok`、`--file <頭>.md --file <頭>.png`。承認の依頼＋リスク（書き込みはまだしない）を書く
 7. **main に入れる**: OK の後 `gh pr merge <PR> -R Ken8712/zmk-config-AroundFortyRB --merge`（このリポジトリは merge commit。squash しない。merge 後の main で `build` が通るのを待つ）: `gh run list -R … --branch main --workflow build.yml --limit 1`
 8. **版を置く**: `bash tools/publish/publish.sh <run> --pr <PR> [--changes <変わった所の md>]`（保管庫の `firmware/latest` に置かれ、前の版は `previous` に回る。run は main の `build` の run 番号）
-9. **挿す頼み**: Deal へ頼み（③）: 「キーボードを gpd に USB でつないでください（左右の口を探します）」。その後 `bash tools/flash/flash.sh <run>`（`--list` と同じ。口を探すだけ）で左右の口を確かめる
+9. **挿す頼み**: Deal へ頼み（③）: 「キーボードを gpd に USB でつないでください（左右の口を探します）」。その後 `bash tools/flash/flash.sh <run>`（`--list` と同じ。口を探すだけ）で左右の口を確かめる（値 6 なら下の「gpd が眠っているとき」）
 10. **書き込みの OK の問い**: `--kind ok`。「右→左の順に書く。ペアリングは消さない」「失敗すると片方が戻らないことがある（値 4・5）」をリスクに
 11. **書く**: OK の後 `bash tools/flash/flash.sh <run> --yes`
 12. **試しの頼み**: Deal へ頼み（③）: 変えたキーの確かめ方（どのキーを押すと何が出るか）を書いて、試してもらう。評価に日数の要る変更（打ちやすさ・誤爆）は 3 日ほど後に「どうですか」を聞く頼みを足す
 
 ## 試しの版の道（main に入れる前に実機で試す）
 main の前に実機で試したいとき（D-0117 がこれ）。PR の枝の `build` が通った run を使う。
-1. 4〜6 は同じ（PR の差分・Actions・`draw.sh`）
+1. 4〜5 は同じ（PR の差分・Actions・`draw.sh`）。6 の OK の問い（PR を main に）は試しの後
 2. 挿す頼み（9）の後、書き込みの OK の問い（10）に「main に入れる前の試しの版」と書く。表と図を添える
-3. `AF40_FLASH_ALLOW_BRANCH=1 bash tools/flash/flash.sh <run> --yes`（作業コピーが main でなくても通す。未コミットの変更があれば止まる）
+3. `AF40_FLASH_ALLOW_BRANCH=1 bash tools/flash/flash.sh <run> --yes`（書くのは `<run>` の成果物で、作業コピーの中身ではない。作業コピーが main でなくても通す。未コミットの変更があれば止まる）
 4. 試しの頼み（12）。よければ 6（PR を main に）の OK の問いへ。直すなら PR に頼み、run が変わるので 4 からやり直す
 5. main の build の後の `publish.sh`（8）は、main に入れた後にやる（試しの版は latest に置かない）
 
@@ -52,7 +51,7 @@ main の前に実機で試したいとき（D-0117 がこれ）。PR の枝の `
 
 ## Bluetooth で書く道（iPad から。PR #15 の後）
 gpd が使えないとき（出先など）に使う。入り口は `bt`・Setting_Layer の `&af40_ota`（右＝「.」のキー、左＝FnL2）。
-1. `bash tools/publish/publish.sh <run> --zip-only --sd-req <0x…>` で `firmware/latest` に Bluetooth 用の zip（`AroundForty-RB_L-ble.zip`・`_R-ble.zip`）を足す（`--pr` の置き方のときに `--sd-req` を添えてもよい）。`--sd-req` の値は 1 度目の gpd からの書き込みで出る `INFO SoftDevice:` の行（flash.sh が書き込みの前に出す）で決め、決まったら版.md とこの文書に書く（2026-12 時点で未確定。S140 7.3.0 なら 0x0123、ほかは Nordic の表で引く）
+1. `bash tools/publish/publish.sh <run> --zip-only --sd-req <0x…>` で `firmware/latest` に Bluetooth 用の zip（`AroundForty-RB_L-ble.zip`・`_R-ble.zip`）を足す（`--pr` の置き方のときに `--sd-req` を添えてもよい）。`--sd-req` の値は 1 度目の gpd からの書き込みで出る `INFO SoftDevice:` の行（`tools/flash/af40-flash.ps1` が、バックアップのドライブの `INFO_UF2.TXT` の各行を頭に `INFO ` を付けて書き込みの前に出す。flash.sh は ssh の出力をそのまま流す）で決め、決まったら版.md とこの文書に書く（2026-12 時点で未確定。S140 7.3.0 なら 0x0123、ほかは Nordic の表で引く）
 2. 頼み（③）: 「iPad で zip を取って、入り口のキーを押して書き込んでください」。書く前に OK の問い。右→左の順
 3. 試しの頼み（12）
 
