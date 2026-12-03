@@ -115,6 +115,8 @@ def svg(before, after, keys):
                     out.append(text_el(x + KEY / 2, top, ms, ml, col, hit))
             y0 += H + 14
         y0 += 8
+    if not out:
+        return None  # キーの変わったレイヤーが無い（レイヤー全体の増減だけ）
     return ('<svg xmlns="http://www.w3.org/2000/svg" width="%g" height="%d" font-family="%s">'
             '<rect width="100%%" height="100%%" fill="white"/>%s</svg>' % (W + 8, y0, FONT, "".join(out)))
 
@@ -124,7 +126,11 @@ def main():
         print("使い方: render.py <前の keymap> <後の keymap> <dtsi> <出力の svg>", file=sys.stderr)
         return 1
     before, after = parse(sys.argv[1])[0], parse(sys.argv[2])[0]
-    open(sys.argv[4], "w", encoding="utf-8").write(svg(before, after, physical(sys.argv[3])))
+    body = svg(before, after, physical(sys.argv[3]))
+    if body is None:
+        print("png は作らない: キーの変わったレイヤーが無い（レイヤー全体の増減だけ。表を見る）")
+        return 0
+    open(sys.argv[4], "w", encoding="utf-8").write(body)
     return 0
 
 
