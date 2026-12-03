@@ -11,5 +11,6 @@ enum af40_usb_conn_state {
 
 bool af40_keep_ble_should_restore(enum af40_usb_conn_state from,
                                   enum af40_usb_conn_state to);
+enum af40_usb_conn_state af40_keep_ble_from_zmk(int state);
 
 #endif

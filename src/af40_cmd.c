@@ -53,8 +53,8 @@ static void uart_callback(const struct device *dev, void *user_data)
                 }
                 case AF40_CMD_BOOT: {
                     if (bootmode_set(BOOT_MODE_TYPE_BOOTLOADER) < 0) {
-                        static const char response[] = "AF40 NG\r\n";
-                        reply(dev, response, sizeof(response) - 1);
+                        static const char error_response[] = "AF40 NG\r\n";
+                        reply(dev, error_response, sizeof(error_response) - 1);
                         break;
                     }
                     static const char response[] = "AF40 OK\r\n";
@@ -110,6 +110,11 @@ SYS_INIT(af40_cmd_init, APPLICATION, 99);
 #include <zephyr/settings/settings.h>
 #include <zmk/endpoints.h>
 #include <zmk/events/usb_conn_state_changed.h>
+#include <zmk/usb.h>
+
+BUILD_ASSERT(ZMK_USB_CONN_NONE == 0, "Unexpected ZMK_USB_CONN_NONE value");
+BUILD_ASSERT(ZMK_USB_CONN_POWERED == 1, "Unexpected ZMK_USB_CONN_POWERED value");
+BUILD_ASSERT(ZMK_USB_CONN_HID == 2, "Unexpected ZMK_USB_CONN_HID value");
 
 static int af40_settings_commit(void)
 {
@@ -123,20 +128,7 @@ static int af40_usb_listener(const zmk_event_t *event)
 {
     static enum af40_usb_conn_state previous = AF40_USB_CONN_NONE;
     const struct zmk_usb_conn_state_changed *changed = as_zmk_usb_conn_state_changed(event);
-    enum af40_usb_conn_state current;
-
-    switch (changed->conn_state) {
-    case ZMK_USB_CONN_POWERED:
-        current = AF40_USB_CONN_POWERED;
-        break;
-    case ZMK_USB_CONN_HID:
-        current = AF40_USB_CONN_HID;
-        break;
-    case ZMK_USB_CONN_NONE:
-    default:
-        current = AF40_USB_CONN_POWERED;
-        break;
-    }
+    enum af40_usb_conn_state current = af40_keep_ble_from_zmk(changed->conn_state);
 
     if (af40_keep_ble_should_restore(previous, current)) {
         zmk_endpoint_set_preferred_transport(ZMK_TRANSPORT_BLE);

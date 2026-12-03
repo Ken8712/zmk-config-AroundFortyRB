@@ -1,6 +1,6 @@
 config AF40_CMD
     bool "AroundForty USB command port"
-    depends on USB_CDC_ACM
+    depends on USB_CDC_ACM && RETENTION_BOOT_MODE
 
 config AF40_CMD_SIDE
     string "AroundForty side"
