@@ -1,0 +1,30 @@
+/* Z・/ の押したまま Shift（mt_shift）の require-prior-idle-ms（150ms）:
+ * 直前に打っていたら押したままでも文字、間が空いていれば Shift */
+#include <dt-bindings/zmk/kscan_mock.h>
+#include "../AroundForty-RB.keymap"
+
+&kscan {
+    rows = <1>;
+    columns = <42>;
+    events = <
+        /* X を打って 60ms で Z を押したまま A → z と a（Shift にならない） */
+        ZMK_MOCK_PRESS(0,21,30)
+        ZMK_MOCK_RELEASE(0,21,30)
+        ZMK_MOCK_PRESS(0,20,250)
+        ZMK_MOCK_PRESS(0,10,50)
+        ZMK_MOCK_RELEASE(0,10,50)
+        ZMK_MOCK_RELEASE(0,20,300)
+        /* 間が空いてから Z を押したまま A → Shift＋A */
+        ZMK_MOCK_PRESS(0,20,250)
+        ZMK_MOCK_PRESS(0,10,50)
+        ZMK_MOCK_RELEASE(0,10,50)
+        ZMK_MOCK_RELEASE(0,20,300)
+        /* X を打って 60ms で / を押したまま A → / と a */
+        ZMK_MOCK_PRESS(0,21,30)
+        ZMK_MOCK_RELEASE(0,21,30)
+        ZMK_MOCK_PRESS(0,30,250)
+        ZMK_MOCK_PRESS(0,10,50)
+        ZMK_MOCK_RELEASE(0,10,50)
+        ZMK_MOCK_RELEASE(0,30,300)
+    >;
+};

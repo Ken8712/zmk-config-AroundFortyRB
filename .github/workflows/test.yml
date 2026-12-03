@@ -6,12 +6,23 @@ env:
   ZMK_REF: 6e2ef41e022d555b10f116e395832913f71717b3 # config/west.yml の zmk と揃える
 
 jobs:
+  af40-cmd-parse:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: USB コマンドの読み取りを試験
+        run: gcc -Wall -Werror -o /tmp/af40-cmd-test tests/af40-cmd-parse/test_parse.c src/af40_cmd_parse.c && /tmp/af40-cmd-test
+
   keymap-same:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v4
       - name: 今の版とキーマップの中身を比べる
         run: python3 tests/keymap-same/compare.py tests/keymap-same/reference.keymap config/AroundForty-RB.keymap tests/keymap-same/allowed.txt
+      - name: Bluetooth 選択キーを確かめる
+        run: python3 tests/keymap-same/test_bt_select.py
 
   native-sim:
     runs-on: ubuntu-latest
@@ -61,3 +72,22 @@ jobs:
         with:
           name: test-logs
           path: zmk/app/build/tests/**/*.log
+
+  flash-tool:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: openclaw 側の書き込みの道具（flash.sh）の試験
+        run: bash tests/flash/test_flash.sh
+
+  flash-tool-windows:
+    permissions:
+      contents: read
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: gpd 側の書き込みの道具（af40-flash.ps1、偽の機器）の試験
+        shell: powershell
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/flash/test_flash.ps1

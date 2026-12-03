@@ -1,0 +1,18 @@
+/* bt レイヤーの U と P で選択しても iPad のレイヤーを維持する */
+#include <dt-bindings/zmk/kscan_mock.h>
+#include "../AroundForty-RB.keymap"
+
+&kscan {
+    rows = <1>;
+    columns = <42>;
+    events = <
+        ZMK_MOCK_PRESS(0,36,250)
+        ZMK_MOCK_PRESS(0,6,50)
+        ZMK_MOCK_RELEASE(0,6,200)
+        ZMK_MOCK_PRESS(0,9,50)
+        ZMK_MOCK_RELEASE(0,9,200)
+        ZMK_MOCK_RELEASE(0,36,100)
+        ZMK_MOCK_PRESS(0,31,10)
+        ZMK_MOCK_RELEASE(0,31,10)
+    >;
+};

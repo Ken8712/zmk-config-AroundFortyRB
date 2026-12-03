@@ -1,5 +1,11 @@
 #include "AroundForty-RB.dtsi"
 
+/ {
+    chosen {
+        af40,cmd-uart = &board_cdc_acm_uart;
+    };
+};
+
 &kscan0 {
         col-gpios
             = <&xiao_d 10 GPIO_ACTIVE_HIGH>

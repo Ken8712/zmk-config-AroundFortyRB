@@ -143,6 +143,18 @@
             label = "BT2";
         };
 
+        bt_sel1: bt_sel1 {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            bindings = <&out OUT_BLE>, <&bt BT_SEL 1>;
+        };
+
+        bt_sel4: bt_sel4 {
+            compatible = "zmk,behavior-macro";
+            #binding-cells = <0>;
+            bindings = <&out OUT_BLE>, <&bt BT_SEL 4>;
+        };
+
         usb: usb {
             compatible = "zmk,behavior-macro";
             #binding-cells = <0>;
@@ -172,6 +184,18 @@
 
             #binding-cells = <2>;
             tapping-term-ms = <200>;
+        };
+
+        mt_shift: mt_shift {
+            compatible = "zmk,behavior-hold-tap";
+            label = "MT_SHIFT";
+            bindings = <&kp>, <&kp>;
+
+            #binding-cells = <2>;
+            flavor = "balanced";
+            tapping-term-ms = <200>;
+            quick-tap-ms = <0>;
+            require-prior-idle-ms = <150>;
         };
 
         scroll_up_down: behavior_sensor_rotate_mouse_wheel_up_down {
@@ -206,7 +230,7 @@
             bindings = <
 &kp Q             &kp W      &kp E         &kp R                        &kp T                                     &kp Y        &kp U                     &kp I          &kp O           &kp P
 &kp A             &kp S      &kp D         &kp F                        &kp G                                     &kp H        &kp J                     &kp K          &kp L           &kp MINUS
-&kp Z             &kp X      &kp C         &kp V                        &kp B        &mt LEFT_SHIFT SINGLE_QUOTE  &kp N        &kp M                     &kp COMMA      &kp PERIOD      &mt LEFT_ALT SLASH
+&mt_shift LEFT_SHIFT Z &kp X      &kp C         &kp V                        &kp B        &mt LEFT_SHIFT SINGLE_QUOTE  &kp N        &kp M                     &kp COMMA      &kp PERIOD      &mt_shift RIGHT_SHIFT SLASH
 &kp LEFT_COMMAND  &kp LCTRL  &kp LEFT_ALT  &lt_to_layer_1 6 LANGUAGE_2  &lt 5 SPACE  &lt 9 LANGUAGE_1             &lt 3 ENTER  &mt LEFT_SHIFT SEMICOLON  &kp BACKSPACE  &lt 11 PAGE_UP  &mt LEFT_WIN PAGE_DOWN
             >;
         };
@@ -215,7 +239,7 @@
             bindings = <
 &kp Q      &kp W         &kp E         &kp R                        &kp T                                     &kp Y        &kp U                     &kp I          &kp O           &kp P
 &kp A      &kp S         &kp D         &kp F                        &kp G                                     &kp H        &kp J                     &kp K          &kp L           &kp MINUS
-&kp Z      &kp X         &kp C         &kp V                        &kp B        &mt LEFT_SHIFT SINGLE_QUOTE  &kp N        &kp M                     &kp COMMA      &kp PERIOD      &mt LEFT_ALT SLASH
+&mt_shift LEFT_SHIFT Z &kp X   &kp C         &kp V                        &kp B                                     &mt LEFT_SHIFT SINGLE_QUOTE  &kp N        &kp M                     &kp COMMA      &kp PERIOD      &mt_shift RIGHT_SHIFT SLASH
 &kp LCTRL  &kp LEFT_WIN  &kp LEFT_ALT  &lt_to_layer_0 6 LANGUAGE_2  &lt 4 SPACE  &lt 9 LANGUAGE_1             &lt 2 ENTER  &mt LEFT_SHIFT SEMICOLON  &kp BACKSPACE  &lt 11 PAGE_UP  &lt 10 PAGE_DOWN
             >;
         };
@@ -295,7 +319,7 @@
 
         bt {
             bindings = <
-&trans       &kp LG(N7)  &kp LG(E)   &kp LG(NUMBER_9)  &usb          &bt0    &bt BT_SEL 1  &bt2         &bt3    &bt BT_SEL 4
+&trans       &kp LG(N7)  &kp LG(E)   &kp LG(NUMBER_9)  &usb          &bt0    &bt_sel1     &bt2         &bt3    &bt_sel4
 &trans       &kp LG(N4)  &kp LG(N5)  &kp LG(N6)        &trans        &trans  &trans        &trans       &trans  &trans
 &trans       &kp LG(N1)  &kp LG(N2)  &kp LG(N3)        &trans  &kp F2  &trans  &trans        &bootloader  &trans  &bt BT_CLR
 &bootloader  &trans      &trans      &trans            &trans  &trans  &trans  &trans        &trans       &trans  &bt BT_CLR_ALL
@@ -315,7 +339,7 @@
 
         Setting_Layer {
             bindings = <
-&kp LA(LC(LG(NUMBER_1)))  &kp LA(LC(LG(N2)))  &kp LC(LA(LG(NUMBER_3)))  &kp LG(LC(LA(N4)))  &kp LA(LC(LG(N5)))           &bt BT_SEL 0  &bt BT_SEL 1  &bt BT_SEL 2  &bt3    &bt BT_SEL 4
+&kp LA(LC(LG(NUMBER_1)))  &kp LA(LC(LG(N2)))  &kp LC(LA(LG(NUMBER_3)))  &kp LG(LC(LA(N4)))  &kp LA(LC(LG(N5)))           &bt BT_SEL 0  &bt_sel1     &bt BT_SEL 2  &bt3    &bt_sel4
 &trans                    &kp LC(N4)          &kp LC(N5)                &kp LC(N6)          &trans                       &trans        &trans        &trans        &trans  &trans
 &trans                    &kp LC(N1)          &kp LC(N2)                &kp LC(N3)          &trans              &kp INS  &trans        &trans        &bootloader   &trans  &bt BT_CLR
 &bootloader               &trans              &trans                    &trans              &trans              &trans   &trans        &kp LG(T)     &trans        &trans  &bt BT_CLR_ALL

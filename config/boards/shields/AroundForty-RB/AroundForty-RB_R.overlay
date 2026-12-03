@@ -4,6 +4,12 @@
 #include <input/processors.dtsi>
 #include <zephyr/dt-bindings/input/input-event-codes.h>
 
+/ {
+    chosen {
+        af40,cmd-uart = &board_cdc_acm_uart;
+    };
+};
+
 &default_transform {
     col-offset = <6>;
 };

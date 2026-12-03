@@ -1,0 +1,4 @@
+name: aroundforty
+build:
+  cmake: .
+  kconfig: Kconfig
