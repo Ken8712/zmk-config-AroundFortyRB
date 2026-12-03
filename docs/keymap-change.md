@@ -51,7 +51,7 @@ main の前に実機で試したいとき（D-0117 がこれ）。PR の枝の `
 
 ## Bluetooth で書く道（iPad から。PR #15 の後）
 gpd が使えないとき（出先など）に使う。入り口は `bt`・Setting_Layer の `&af40_ota`（右＝「.」のキー、左＝FnL2）。
-1. `bash tools/publish/publish.sh <run> --zip-only --sd-req <0x…>` で `firmware/latest` に Bluetooth 用の zip（`AroundForty-RB_L-ble.zip`・`_R-ble.zip`）を足す（`--pr` の置き方のときに `--sd-req` を添えてもよい）。`--sd-req` の値は 1 度目の gpd からの書き込みで出る `INFO SoftDevice:` の行（`tools/flash/af40-flash.ps1` が、バックアップのドライブの `INFO_UF2.TXT` の各行を頭に `INFO ` を付けて書き込みの前に出す。flash.sh は ssh の出力をそのまま流す）で決め、決まったら版.md とこの文書に書く（2026-12 時点で未確定。S140 7.3.0 なら 0x0123、ほかは Nordic の表で引く）
+1. `bash tools/publish/publish.sh <run> --zip-only --sd-req <0x…>` で `firmware/latest` に Bluetooth 用の zip（`AroundForty-RB_L-ble.zip`・`_R-ble.zip`）を足す（`--pr` の置き方のときに `--sd-req` を添えてもよい）。`--sd-req` の値は 1 度目の gpd からの書き込みで出る `INFO SoftDevice:` の行（`tools/flash/af40-flash.ps1` が、ブートローダーのドライブの `INFO_UF2.TXT` の各行を頭に `INFO ` を付けて書き込みの前に出す。flash.sh は ssh の出力をそのまま流す）で決め、決まったら版.md とこの文書に書く（2026-12 時点で未確定。S140 7.3.0 なら 0x0123、ほかは Nordic の表で引く）
 2. 頼み（③）: 「iPad で zip を取って、入り口のキーを押して書き込んでください」。書く前に OK の問い。右→左の順
 3. 試しの頼み（12）
 
