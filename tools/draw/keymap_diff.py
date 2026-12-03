@@ -6,6 +6,7 @@
 """
 import json
 import os
+import re
 import sys
 
 HERE = os.path.dirname(os.path.abspath(__file__))
@@ -17,7 +18,7 @@ with open(os.path.join(HERE, "names.json"), encoding="utf-8") as f:
 
 
 def key_name(pos):
-    return NAMES[str(pos)]
+    return "レイヤー全体" if pos is None else NAMES[str(pos)]
 
 
 def split_binding(b, layer_names=None):
@@ -26,7 +27,7 @@ def split_binding(b, layer_names=None):
     if not t or t[0] == "&trans":
         return ("透過", None) if t else ("", None)
     # タップが先・ホールドが後: &lt <layer> <tap> / &lt_to_layer_0 <layer> <tap>
-    if t[0] in ("&lt", "&lt_to_layer_0") and len(t) >= 3:
+    if (t[0] == "&lt" or re.match(r"^&lt_to_layer_\d+$", t[0])) and len(t) >= 3:
         n = t[1].strip("()")
         name = layer_names[int(n)] if layer_names and n.isdigit() and int(n) < len(layer_names) else n
         return (" ".join(t[2:]), "レイヤー " + name)
@@ -36,6 +37,37 @@ def split_binding(b, layer_names=None):
     if t[0] == "&kp":
         return (" ".join(t[1:]), None)
     return (b, None)
+
+
+# 図・凡例で使う短い呼び方（ここだけ。無い物は元の記号のまま出す）
+FRIENDLY = {
+    "SINGLE_QUOTE": "'", "SEMICOLON": ";", "COMMA": ",", "PERIOD": ".", "SLASH": "/", "MINUS": "-",
+    "LANGUAGE_1": "かな", "LANGUAGE_2": "英数", "BACKSPACE": "BS", "ENTER": "Enter", "SPACE": "Space",
+    "PAGE_UP": "PgUp", "PAGE_DOWN": "PgDn",
+    "LEFT_SHIFT": "Shift", "RIGHT_SHIFT": "Shift", "LSHIFT": "Shift", "RSHIFT": "Shift",
+    "LCTRL": "Ctrl", "LEFT_CTRL": "Ctrl", "LALT": "Alt", "LEFT_ALT": "Alt",
+    "LGUI": "Win", "LWIN": "Win", "LEFT_WIN": "Win", "LEFT_GUI": "Win", "LCOMMAND": "Cmd", "LEFT_COMMAND": "Cmd",
+    "&trans": "透過", "&bootloader": "bootloader",
+}
+
+
+def friendly_parts(b, layer_names=None):
+    """(主な表示, ホールドの表示 or None)。短い呼び方に直す。切り捨てはしない。"""
+    m = re.match(r"^&bt\s+BT_SEL\s+(\d+)$", b.strip()) or re.match(r"^&bt_sel(\d+)$", b.strip())
+    if m:
+        return ("BT " + m.group(1), None)
+    if re.match(r"^&bt\s+BT_CLR$", b.strip()):
+        return ("BT 消去", None)
+    tap, hold = split_binding(b, layer_names)
+    tap = FRIENDLY.get(tap, FRIENDLY.get(b.strip(), tap) if tap == b else tap)
+    if hold is not None:
+        hold = "→" + hold[len("レイヤー "):] if hold.startswith("レイヤー ") else FRIENDLY.get(hold, hold)
+    return (tap, hold)
+
+
+def describe(b, layer_names=None):
+    tap, hold = friendly_parts(b, layer_names)
+    return tap if hold is None else "%s（押したまま %s）" % (tap, hold)
 
 
 def how(b, layer_names=None):
@@ -54,14 +86,20 @@ def diff_layers(before, after):
     """before・after は parse() の戻りか layers の一覧。変わったキーの一覧を返す。"""
     bl, al = _layers(before), _layers(after)
     out = []
-    a_by = dict(al)
+    a_by, b_by = dict(al), dict(bl)
     for name, bb in bl:
         ab = a_by.get(name)
         if ab is None:
+            out.append({"layer": name, "pos": None, "before": "（レイヤーあり）", "after": "（レイヤーが消えた）"})
             continue
-        for i, (x, y) in enumerate(zip(bb, ab)):
+        for i in range(max(len(bb), len(ab))):
+            x = bb[i] if i < len(bb) else "（キー無し）"
+            y = ab[i] if i < len(ab) else "（キー無し）"
             if x != y:
                 out.append({"layer": name, "pos": i, "before": x, "after": y})
+    for name, _ in al:
+        if name not in b_by:
+            out.append({"layer": name, "pos": None, "before": "（レイヤー無し）", "after": "（レイヤーが増えた）"})
     return out
 
 
@@ -72,8 +110,14 @@ def table(before, after):
     names = [n for n, _ in _layers(after)]
     lines = ["| レイヤー | キー | 押し方 | 前 | 後 |", "|---|---|---|---|---|"]
     for r in rows:
+        if r["pos"] is None:
+            h = ""
+        elif r["before"] == r["after"]:
+            h = how(r["after"], names)
+        else:
+            h = "前 %s → 後 %s" % (how(r["before"], names), how(r["after"], names))
         lines.append("| %s | %s | %s | `%s` | `%s` |" % (
-            r["layer"], key_name(r["pos"]), how(r["after"], names), r["before"], r["after"]))
+            r["layer"], key_name(r["pos"]), h, r["before"], r["after"]))
     return "\n".join(lines) + "\n"
 
 

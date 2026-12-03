@@ -78,6 +78,35 @@ class T(unittest.TestCase):
         out = subprocess.run([sys.executable, TOOL, a, b], capture_output=True, text=True).stdout
         self.assertIn("押す: Z／押したまま: LEFT_SHIFT", out)
 
+    def test_how_both_when_changed(self):
+        a, b = self.km("&kp Z"), self.km("&mt LEFT_SHIFT Z")
+        out = subprocess.run([sys.executable, TOOL, a, b], capture_output=True, text=True).stdout
+        self.assertIn("前 押す: Z → 後 押す: Z／押したまま: LEFT_SHIFT", out)
+
+    def test_missing_layer_and_length_reported(self):
+        before = [("windows", ["&kp A"] * 3), ("mouse", ["&kp B"])]
+        after = [("windows", ["&kp A"] * 2)]
+        rows = diff_layers(before, after)
+        self.assertEqual([(r["layer"], r["pos"]) for r in rows], [("windows", 2), ("mouse", None)])
+        self.assertIn("消えた", rows[1]["after"])
+
+    def test_label_not_truncated_in_svg(self):
+        import render
+        keys = render.physical(os.path.join(ROOT, "config", "boards", "shields", "AroundForty-RB", "AroundForty-RB.dtsi"))
+        long = "ABCDEFGHIJKLMNOPQRST"
+        before = [("windows", ["&kp A"] * 42)]
+        after = [("windows", ["&kp A"] * 41 + ["&kp " + long])]
+        out = render.svg(before, after, keys)
+        import re
+        bold = "".join(re.findall(r'fill="#000" font-weight="bold">([^<]*)<', out))  # 変わったキーの文字（折り返しは連結）
+        self.assertIn(long, bold)  # 8 文字で切られず丸ごと入っている
+        self.assertIn(long, out.split('rx="8"')[0])  # 凡例にも丸ごと
+        # 短い呼び方: BT 0〜4 は別の表示、LANGUAGE_1/2 は かな/英数
+        f = keymap_diff.friendly_parts
+        self.assertEqual(len({f("&bt BT_SEL %d" % i)[0] for i in range(5)}), 5)
+        self.assertEqual((f("&kp LANGUAGE_1")[0], f("&kp LANGUAGE_2")[0]), ("かな", "英数"))
+        self.assertEqual(f("&lt 4 SPACE", ["a", "b", "c", "d", "mouse"]), ("Space", "→mouse"))
+
     def test_usage(self):
         for cmd in ([sys.executable, TOOL], ["bash", DRAW]):
             r = subprocess.run(cmd, capture_output=True, text=True)
