@@ -1,0 +1,63 @@
+# キーマップを変える依頼の手順（作業のセッション向け）
+
+けんさんから「このキーをこう変えたい」が台帳の件として来たときの、1 件の流れ。台帳の番号（D-xxxx）は問いの `--ledger` に使う。
+リポジトリは `~/dev/zmk-config-AroundFortyRB`、gh は必ず `-R Ken8712/zmk-config-AroundFortyRB`（付けないと上流に行く）。
+キーの呼び方・触らない所・試験の決まりは `.github/copilot-instructions.md` が正。けんさんへの文のキー名はその「キーの呼び方」で書く。
+
+## 守ること（先に）
+- けんさんへの問いは q で出す: `node ~/.claude/rules/questions/q.mjs add --draft --session <自分の名前> --ledger D-xxxx --kind ok|choose …`。番号を Deal に SendMessage で渡す。答えを受けたら `q.mjs received <番号>`
+- けんさんの手を借りること（キーボードを挿す・リセットを 2 回押す・iPad で試す・gpd を起こす）は、Deal への頼み（③）にする。Deal が 🫱 の頼みにする。自分で頼みの文を q で出さない
+- **書き込み（gpd の `--yes`・iPad への USB・iPad への Bluetooth）は、必ず OK の問いの後だけ**
+- **ファームの PR を main に入れるのも、表と図を添えた OK の問いの後だけ**。添付は `q.mjs add … --file <md または png のパス>`（何度でも付けられる）
+- Copilot の PR は自分で merge しない。merge はけんさんの OK の後
+
+## 1 件の流れ（ふだんの道）
+1. **台帳**: 依頼の中身を読み、どのキーをどうするかを決める。足りなければ問いで聞く（選ぶ物は q の選ぶ問い）
+2. **Issue を書く**（型は下の表。すべて埋める）: `gh issue create -R Ken8712/zmk-config-AroundFortyRB --title … --body-file …`
+3. **Copilot に割り当て**: `gh issue edit <n> -R Ken8712/zmk-config-AroundFortyRB --add-assignee @copilot`（割り当てで PR ができる）
+4. **PR の差分と Actions を見る**: `gh pr diff <PR> -R …`、`gh pr checks <PR> -R …`（`build` の 3 つと `test` が通ること）。説明に BLE の Kconfig の値の確かめがあるか見る。足りなければ PR にコメントで直しを頼む
+5. **表と図**: `bash tools/draw/draw.sh main <PR の枝 or sha> <出力の頭>` → `<頭>.md`（変わったキーの表）と `<頭>.png`（変わったレイヤーの前後）。変わりが無ければ md だけ。想定と違うキーが変わっていたら、問いの前に Copilot へ直しを頼む
+6. **OK の問い（PR を main に）**: `--kind ok`、`--file <頭>.md --file <頭>.png`。承認の依頼＋リスク（書き込みはまだしない）を書く
+7. **main に入れる**: OK の後 `gh pr merge <PR> -R … --squash`（OK の問いで決まった方式。merge 後の main で `build` が通るのを待つ）: `gh run list -R … --branch main --workflow build.yml --limit 1`
+8. **版を置く**: `bash tools/publish/publish.sh <run> --pr <PR> [--changes <変わった所の md>]`（保管庫の `firmware/latest` に置かれ、前の版は `previous` に回る。run は main の `build` の run 番号）
+9. **挿す頼み**: Deal へ頼み（③）: 「キーボードを gpd に USB でつないでください（左右の口を探します）」。その後 `bash tools/flash/flash.sh <run>`（`--list` と同じ。口を探すだけ）で左右の口を確かめる
+10. **書き込みの OK の問い**: `--kind ok`。「右→左の順に書く。ペアリングは消さない」「失敗すると片方が戻らないことがある（値 4・5）」をリスクに
+11. **書く**: OK の後 `bash tools/flash/flash.sh <run> --yes`
+12. **試しの頼み**: Deal へ頼み（③）: 変えたキーの確かめ方（どのキーを押すと何が出るか）を書いて、試してもらう。評価に日数の要る変更（打ちやすさ・誤爆）は 3 日ほど後に「どうですか」を聞く頼みを足す
+
+## 試しの版の道（main に入れる前に実機で試す）
+main の前に実機で試したいとき（D-0117 がこれ）。PR の枝の `build` が通った run を使う。
+1. 4〜6 は同じ（PR の差分・Actions・`draw.sh`）
+2. 挿す頼み（9）の後、書き込みの OK の問い（10）に「main に入れる前の試しの版」と書く。表と図を添える
+3. `AF40_FLASH_ALLOW_BRANCH=1 bash tools/flash/flash.sh <run> --yes`（作業コピーが main でなくても通す。未コミットの変更があれば止まる）
+4. 試しの頼み（12）。よければ 6（PR を main に）の OK の問いへ。直すなら PR に頼み、run が変わるので 4 からやり直す
+5. main の build の後の `publish.sh`（8）は、main に入れた後にやる（試しの版は latest に置かない）
+
+## Issue の型
+
+| 項目 | 書く中身 |
+|---|---|
+| ファイル | 直すファイル（ふつうは `config/AroundForty-RB.keymap`） |
+| レイヤー | 名前で（iPad・Windows・数字記号…）。番号は括弧で添える |
+| キー | 位置の番号（0 から）と呼び方（L1・FnL2・「Q のキー」など）の両方 |
+| 期待の動き | 押す・押したまま・2 つ同時ごとに、前と後の動き |
+| 足す試験 | `tests/<名前>/` に足す 1 件（何を押して何が出るか）。snapshot は手で書く |
+| `allowed.txt` に足す行 | `tests/keymap-same/allowed.txt` の「<レイヤーの名前> <位置>  # 理由」（マクロは `macro <名前>`、behavior は `behavior <ノード名>`）。意図して変えるキーだけ |
+
+触らない所（`build.yaml` の settings_reset と右の snippet・`config/west.yml` の commit・`Data/`）は Issue に変更を書かない。
+
+## 入り口のキーを壊さない
+`bt` と Setting_Layer には、書き込みの入り口のキーがある。位置 28・31 の `&bootloader`（UF2 に入る）と、29・32 の `&af40_ota`（Bluetooth で書き込む入り口）。動かさない・消さない。変える依頼でここに触るなら、先に問いで確かめる。
+
+## Bluetooth で書く道（iPad から。PR #15 の後）
+gpd が使えないとき（出先など）に使う。入り口は `bt`・Setting_Layer の `&af40_ota`（右＝「.」のキー、左＝FnL2）。
+1. `bash tools/publish/publish.sh <run> --zip-only --sd-req <0x…>` で `firmware/latest` に Bluetooth 用の zip（`AroundForty-RB_L-ble.zip`・`_R-ble.zip`）を足す（`--pr` の置き方のときに `--sd-req` を添えてもよい）。`--sd-req` の値は PR #15 の説明にある
+2. 頼み（③）: 「iPad で zip を取って、入り口のキーを押して書き込んでください」。書く前に OK の問い。右→左の順
+3. 試しの頼み（12）
+
+## gpd が眠っているとき（flash.sh の値 6）
+`flash.sh` が値 6 で止まったら何も送っていない。Deal に頼む（③）:
+「gpd の電源ボタンを押して起こしてください。起きたら教えてください」。起きたと返ってから同じコマンドをもう一度。
+
+## flash.sh の終わりの値
+0 済み／1 この道具の失敗（何も書いていない。出力を読む）／2・3 何も書いていない／4 書いた側が戻らない／5 BOOT の後で止まった（4・5 は出力の `STATUS` の行で左右の状態を見て、けんさんへ報告）／6 gpd に届かない（上）／7 gpd がロック中（何もしていない。少し待つ）／255 ssh が切れた（状態不明。`flash.sh <run> --list` で確かめる）。
