@@ -107,6 +107,25 @@ class T(unittest.TestCase):
         self.assertEqual((f("&kp LANGUAGE_1")[0], f("&kp LANGUAGE_2")[0]), ("かな", "英数"))
         self.assertEqual(f("&lt 4 SPACE", ["a", "b", "c", "d", "mouse"]), ("Space", "→mouse"))
 
+    def test_no_svg_when_only_layers_renamed(self):
+        import render
+        keys = render.physical(os.path.join(ROOT, "config", "boards", "shields", "AroundForty-RB", "AroundForty-RB.dtsi"))
+        before = [("old", ["&kp A"] * 42)]
+        after = [("new", ["&kp A"] * 42)]
+        self.assertEqual(len(diff_layers(before, after)), 2)  # 表には出る
+        self.assertIsNone(render.svg(before, after, keys))
+        a = self.km("&kp Z")
+        with tempfile.TemporaryDirectory() as d:
+            b = os.path.join(d, "b.keymap")
+            open(b, "w", encoding="utf-8").write(open(a, encoding="utf-8").read().replace("windows {", "other {"))
+            svgp = os.path.join(d, "k.svg")
+            dtsi = os.path.join(ROOT, "config", "boards", "shields", "AroundForty-RB", "AroundForty-RB.dtsi")
+            r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "draw", "render.py"), a, b, dtsi, svgp],
+                               capture_output=True, text=True)
+            self.assertEqual(r.returncode, 0)
+            self.assertIn("png は作らない", r.stdout)
+            self.assertFalse(os.path.exists(svgp))
+
     def test_usage(self):
         for cmd in ([sys.executable, TOOL], ["bash", DRAW]):
             r = subprocess.run(cmd, capture_output=True, text=True)

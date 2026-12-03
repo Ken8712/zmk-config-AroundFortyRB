@@ -25,6 +25,8 @@ rm -f "$out.png"
 if grep -q '^|---' "$out.md"; then
   "$VENV/bin/python" "$HERE/render.py" "$tmp/before.keymap" "$tmp/after.keymap" \
     "$ROOT/config/boards/shields/AroundForty-RB/AroundForty-RB.dtsi" "$tmp/k.svg"
-  "$VENV/bin/python" -c 'import cairosvg,sys; cairosvg.svg2png(url=sys.argv[1], write_to=sys.argv[2], scale=1.5, background_color="white")' "$tmp/k.svg" "$out.png"
+  if [[ -f "$tmp/k.svg" ]]; then
+    "$VENV/bin/python" -c 'import cairosvg,sys; cairosvg.svg2png(url=sys.argv[1], write_to=sys.argv[2], scale=1.5, background_color="white")' "$tmp/k.svg" "$out.png"
+  fi
 fi
 echo "$out.md"; [[ -f "$out.png" ]] && echo "$out.png" || true
