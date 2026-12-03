@@ -91,3 +91,12 @@ jobs:
       - name: gpd 側の書き込みの道具（af40-flash.ps1、偽の機器）の試験
         shell: powershell
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests/flash/test_flash.ps1
+
+  draw:
+    permissions:
+      contents: read
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: 前後の表（keymap_diff.py）の試験
+        run: python3 -m unittest discover tests/draw
