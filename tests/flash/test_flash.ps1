@@ -10,6 +10,7 @@ $tmp = Join-Path ([System.IO.Path]::GetTempPath()) ("af40-test-" + [guid]::NewGu
 New-Item -ItemType Directory -Path $tmp | Out-Null
 $uf2Left = Join-Path $tmp 'left.uf2';  Set-Content -Path $uf2Left -Value 'L'
 $uf2Right = Join-Path $tmp 'right.uf2'; Set-Content -Path $uf2Right -Value 'R'
+$script:lockDir = Join-Path $tmp 'lock'
 $script:pass = 0; $script:fail = 0
 
 function New-Fake($name, $devices, $disks) {
@@ -28,7 +29,7 @@ function Invoke-Tool($name, $fake, [string[]]$toolArgs) {
   $log = Join-Path $tmp "$name.log"
   $ErrorActionPreference = 'Continue'   # the tool's stderr must not abort the test run
   $out = & powershell.exe -NoProfile -ExecutionPolicy Bypass -File $tool @toolArgs -Fake $fake -FakeLog $log `
-           -DriveTimeoutSec 1 -GoneTimeoutSec 1 -BackTimeoutSec 1 2>&1
+           -DriveTimeoutSec 1 -GoneTimeoutSec 1 -BackTimeoutSec 1 -LockDir $script:lockDir 2>&1
   $code = $LASTEXITCODE
   $lines = @(); if (Test-Path $log) { $lines = @(Get-Content $log) }
   return @{ rc = $code; out = @($out | ForEach-Object { "$_" }); log = $lines }
@@ -115,6 +116,29 @@ Check 'refuses when two ports claim the same side' (($res.rc -eq 2) -and -not (H
 # checks the arguments before touching any port
 $res = Invoke-Tool 'args' (New-Fake 'args' @($devLeft, $devRight) @()) @('-LeftUf2', $uf2Left)
 Check 'checks arguments before touching any port' (($res.rc -eq 2) -and ($res.log.Count -eq 0)) $res
+
+# prints INFO_UF2.TXT lines before the copy
+$devRightInfo = Dev 'COM14' 'AF40 R 1' @{ infoText = @('UF2 Bootloader 0.9.0', 'SoftDevice: S140 7.3.0') }
+$res = Invoke-Tool 'info' (New-Fake 'info' @($devLeft, $devRightInfo) @()) $flashArgs
+Check 'prints INFO_UF2 lines before copy' ((Said $res 'INFO SoftDevice: S140 7.3.0') -and (Said $res 'INFO UF2 Bootloader 0.9.0') -and ((Idx $res "COPY $uf2Right F:") -ge 0) -and ($res.rc -eq 0)) $res
+
+# refuses a drive when the side's own port still answers (the drive may belong to the other half)
+$devRightStill = Dev 'COM14' 'AF40 R 1' @{ stays = $true }
+$res = Invoke-Tool 'still' (New-Fake 'still' @($devLeft, $devRightStill) @()) $flashArgs
+Check 'refuses drive when own port still answers' (($res.rc -eq 5) -and -not (Has $res 'COPY*') -and (Said $res 'STATUS R=in-progress L=not-started*')) $res
+
+# a second run while locked exits 7 without touching anything
+New-Item -ItemType Directory -Path $script:lockDir -Force | Out-Null
+New-Item -ItemType File -Path (Join-Path $script:lockDir 'lock') | Out-Null
+$res = Invoke-Tool 'locked' (New-Fake 'locked' @($devLeft, $devRight) @()) $flashArgs
+Check 'second run while locked exits 7' (($res.rc -eq 7) -and -not (Has $res 'BOOT*') -and (Test-Path (Join-Path $script:lockDir 'lock'))) $res
+# a stale lock (older than 30 minutes) is removed and the run goes on; the lock is removed at the end
+(Get-Item (Join-Path $script:lockDir 'lock')).LastWriteTime = (Get-Date).AddMinutes(-40)
+$res = Invoke-Tool 'stale' (New-Fake 'stale' @($devLeft, $devRight) @()) $flashArgs
+Check 'a stale lock is taken over and removed at the end' (($res.rc -eq 0) -and -not (Test-Path (Join-Path $script:lockDir 'lock'))) $res
+# the lock is removed after a failure too
+$res = Invoke-Tool 'lockfail' (New-Fake 'lockfail' @($devLeft, $devRightNoDrive) @()) $flashArgs
+Check 'the lock is removed after a failure' (($res.rc -eq 5) -and -not (Test-Path (Join-Path $script:lockDir 'lock'))) $res
 
 Remove-Item -Recurse -Force $tmp
 Write-Output "af40-flash.ps1: $($script:pass) passed, $($script:fail) failed"
