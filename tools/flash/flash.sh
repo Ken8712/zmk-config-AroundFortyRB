@@ -6,13 +6,16 @@
 # 成果物は openclaw で取り、gpd には uf2 と ps1 だけを送る（gpd に GitHub の鍵を置かない）。
 # settings_reset の uf2 は送らない（ペアリングが消える）。
 # 終わりの値は gpd の af40-flash.ps1 のまま（0 済み／2・3 何も書いていない／4 書いた側が戻らない／
-# 5 BOOT の後で止まった。4・5 は出力の STATUS の行で左右の状態を見る）。1 はこの道具の失敗（何も書いていない）。
+# 5 BOOT の後で止まった。4・5 は出力の STATUS の行で左右の状態を見る。7 gpd 側がロック中＝何もしていない）。
+# 1 はこの道具の失敗（何も書いていない）。6 は gpd に届かない（何も送っていない）。
+# 出力の 1 行目は `tool <commit 7 字>`。--yes は作業コピーが main でない・汚れていれば値 1 で止まる
+# （env AF40_FLASH_ALLOW_BRANCH=1 で枝の確かめだけ外せる＝試しの版の書き込み用）。
 # 255 は ssh の失敗か途中で切れた＝状態が分からない。`flash.sh <run-id> --list` で確かめる。
 set -euo pipefail
 
 REPO="Ken8712/zmk-config-AroundFortyRB"
 HOST="${AF40_GPD_HOST:-gpd-ts}"
-SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10)
+SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
 run_id="${1:-}"
@@ -22,6 +25,21 @@ if [[ ! "$run_id" =~ ^[0-9]+$ || $# -gt 2 ]]; then
 fi
 REMOTE_DIR="AppData/Local/af40-flash/$run_id"   # gpd の利用者のホームから（%LOCALAPPDATA%\af40-flash\<run-id>）
 case "$mode" in --list|--yes) ;; *) echo "知らない指定: $mode" >&2; exit 1 ;; esac
+
+echo "tool $(git -C "$HERE" rev-parse --short=7 HEAD 2>/dev/null || echo unknown)"
+if [[ "$mode" == --yes ]]; then
+  cur_branch="$(git -C "$HERE" rev-parse --abbrev-ref HEAD 2>/dev/null || echo unknown)"
+  if [[ "$cur_branch" != main && "${AF40_FLASH_ALLOW_BRANCH:-}" != 1 ]]; then
+    echo "作業コピーが main ではない（$cur_branch）。止めます（試しの版なら AF40_FLASH_ALLOW_BRANCH=1）" >&2; exit 1
+  fi
+  if [[ -n "$(git -C "$HERE" status --porcelain -uno 2>/dev/null)" ]]; then
+    echo "作業コピーに未コミットの変更がある。止めます" >&2; exit 1
+  fi
+fi
+
+if ! ssh -o BatchMode=yes -o ConnectTimeout=8 -o ServerAliveInterval=5 -o ServerAliveCountMax=3 "$HOST" exit; then
+  echo "gpd に届かない（眠っている・ネットに居ない見込み）。gpd の電源ボタンで起こしてから、もう一度" >&2; exit 6
+fi  # 最初に: 届かなければ何も取らない・送らない
 
 # どの run か: build の workflow で成功した物だけ
 read -r wf concl branch sha < <(gh run view "$run_id" -R "$REPO" \
