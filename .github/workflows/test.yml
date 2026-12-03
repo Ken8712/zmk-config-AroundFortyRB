@@ -15,6 +15,15 @@ jobs:
       - name: USB コマンドの読み取りを試験
         run: gcc -Wall -Werror -o /tmp/af40-cmd-test tests/af40-cmd-parse/test_parse.c src/af40_cmd_parse.c && /tmp/af40-cmd-test
 
+  keep-ble:
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v4
+      - name: Bluetooth 復帰判定を試験
+        run: gcc -Wall -Werror -o /tmp/keep-ble-test tests/keep-ble/test_keep_ble.c src/af40_keep_ble.c && /tmp/keep-ble-test
+
   keymap-same:
     runs-on: ubuntu-latest
     steps:
