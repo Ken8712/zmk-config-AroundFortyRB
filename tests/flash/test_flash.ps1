@@ -121,16 +121,17 @@ Check 'checks arguments before touching any port' (($res.rc -eq 2) -and ($res.lo
 # prints INFO_UF2.TXT lines before the copy
 $devRightInfo = Dev 'COM14' 'AF40 R 1' @{ infoText = @('UF2 Bootloader 0.9.0', 'SoftDevice: S140 7.3.0') }
 $res = Invoke-Tool 'info' (New-Fake 'info' @($devLeft, $devRightInfo) @()) $flashArgs
-Check 'prints INFO_UF2 lines before copy' ((OutIdx $res 'INFO SoftDevice: S140 7.3.0') -ge 0) -and ((OutIdx $res 'INFO UF2 Bootloader 0.9.0') -ge 0) -and ((OutIdx $res 'INFO SoftDevice: S140 7.3.0') -lt (OutIdx $res '[[]R[]] copy *')) -and ((OutIdx $res '[[]R[]] copy *') -ge 0) -and ($res.rc -eq 0) $res
+Check 'prints INFO_UF2 lines before copy' (((OutIdx $res 'INFO SoftDevice: S140 7.3.0') -ge 0) -and ((OutIdx $res 'INFO UF2 Bootloader 0.9.0') -ge 0) -and ((OutIdx $res 'INFO SoftDevice: S140 7.3.0') -lt (OutIdx $res '[[]R[]] copy *')) -and ((OutIdx $res '[[]R[]] copy *') -ge 0) -and ($res.rc -eq 0)) $res
 
 # refuses a drive when the side's own port still answers (the drive may belong to the other half)
 $devRightStill = Dev 'COM14' 'AF40 R 1' @{ stays = $true }
 $res = Invoke-Tool 'still' (New-Fake 'still' @($devLeft, $devRightStill) @()) $flashArgs
 Check 'refuses drive when own port still answers' (($res.rc -eq 5) -and -not (Has $res 'COPY*') -and (Said $res 'STATUS R=in-progress L=not-started*')) $res
 
-# the left step also checks that right answers (right is back by then)
-$res = Invoke-Tool 'leftsym' (New-Fake 'leftsym' @($devLeft, $devRight) @()) $flashArgs
-Check 'left step checks the right half too' (($res.rc -eq 0) -and (@($res.log | Select-Object -Skip ((Idx $res 'BOOT COM13') + 1) | Where-Object { $_ -eq 'WHO COM14' }).Count -ge 1)) $res
+# the left step also checks that right still answers: right goes silent once COM13 got BOOT -> stop before copying left
+$devRightMute = Dev 'COM14' 'AF40 R 1' @{ muteAfterBoot = 'COM13' }
+$res = Invoke-Tool 'leftsym' (New-Fake 'leftsym' @($devLeft, $devRightMute) @()) $flashArgs
+Check 'left step stops when right stopped answering' (($res.rc -eq 5) -and (Has $res 'BOOT COM13') -and -not (Has $res "COPY $uf2Left*") -and (Said $res 'STATUS R=done L=in-progress*')) $res
 
 # -List also respects the lock; the message shows the age and a hint
 New-Item -ItemType Directory -Path $script:lockDir -Force | Out-Null

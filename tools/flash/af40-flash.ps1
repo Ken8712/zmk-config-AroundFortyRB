@@ -8,6 +8,7 @@
 # The right half also has a ZMK Studio port: it never answers, and its framing discards bytes until SOF (0xAB).
 # Exit:
 #   0 done (both halves answered WHO again)
+#   1 nothing flashed: the lock folder/file could not be created, or an unexpected error before BOOT
 #   2 nothing flashed: bad arguments, or not exactly one L and one R port
 #   3 nothing flashed: a XIAO-SENSE drive already exists
 #   4 a half did not answer WHO after flashing
@@ -38,6 +39,7 @@ $script:fakeState = $null
 if ($Fake) {
   $script:fakeState = Get-Content -Raw -Path $Fake | ConvertFrom-Json
   foreach ($dev in @($script:fakeState.devices)) { $dev | Add-Member -NotePropertyName present -NotePropertyValue $true }
+  $script:fakeBooted = @()
   $script:fakeDisks = New-Object System.Collections.ArrayList
   foreach ($disk in @($script:fakeState.disks)) {
     if ($disk) { [void]$script:fakeDisks.Add([pscustomobject]@{ DeviceID = $disk.DeviceID; VolumeName = $disk.VolumeName; info = $true; dev = $null }) }
@@ -85,9 +87,11 @@ function Send-Raw([string]$port, [string]$line, [bool]$read, [string]$stopAt = '
     Write-FakeLog ("{0} {1}" -f ($line -replace '^AF40 ', ''), $port)
     $dev = $script:fakeState.devices | Where-Object { $_.com -eq $port -and $_.present } | Select-Object -First 1
     if (-not $dev -or -not $dev.who) { return @() }
+    if ($dev.muteAfterBoot -and ($script:fakeBooted -contains $dev.muteAfterBoot)) { return @() }   # tests only
     if ($line -eq 'AF40 WHO') { return @($dev.who) }
     if ($line -eq 'AF40 BOOT' -and $dev.boots) {
       if (-not $dev.stays) { $dev.present = $false }
+      $script:fakeBooted += $port
       if ($read) { $ack = @('AF40 OK') } else { $ack = @() }
       [void]$script:fakeDisks.Add([pscustomobject]@{ DeviceID = 'F:'; VolumeName = $DriveLabel; info = $dev.info; dev = $dev })
       return $ack
