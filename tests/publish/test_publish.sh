@@ -149,6 +149,19 @@ rc=$(run 1006 --pr 25)
 check "republishing an archived run keeps its zips" '[ "$rc" = 0 ] && [ -f "$AF40_STORE_DIR/1006/AroundForty-RB_R-ble.zip" ] && [ -f "$AF40_FIRMWARE_DIR/latest/AroundForty-RB_L-ble.zip" ] && grep -q "sd-req 0x0123" "$AF40_FIRMWARE_DIR/latest/版.md" && grep -q "sd-req 0x0123" "$AF40_STORE_DIR/1006/版.md"'
 check "version md names the vault previous folder" 'grep -q "firmware/previous/" "$AF40_FIRMWARE_DIR/latest/版.md" && ! grep -q "\.\./previous" "$AF40_FIRMWARE_DIR/latest/版.md"'
 
+# latest が無く previous に旧 latest がある所（2 つ目の rename の後の停止）から始めても、次の実行で直る
+newenv p; mkdir -p "$AF40_FIRMWARE_DIR/previous"; echo oldlatest > "$AF40_FIRMWARE_DIR/previous/AroundForty-RB_R.uf2"
+rc=$(run 1010 --pr 30)
+check "no latest and previous=old latest self-heals" '[ "$rc" = 0 ] && [ "$(cat "$AF40_FIRMWARE_DIR/previous/AroundForty-RB_R.uf2")" = oldlatest ] && [ "$(head -1 "$AF40_FIRMWARE_DIR/latest/版.md")" = "run: 1010" ] && [ ! -e "$AF40_FIRMWARE_DIR/previous/latest" ]'
+
+# 戻せない失敗: 残した物が .publish-keep.* にあり、古くなっても次の実行で消えない
+newenv q; seed; mkdir -p "$AF40_FIRMWARE_DIR/previous"; echo prev > "$AF40_FIRMWARE_DIR/previous/x.uf2"
+export FAKE_MV_FAIL_DEST="$AF40_FIRMWARE_DIR/latest" FAKE_MV_FAIL_SRC_SUFFIX=""; rc=$(run 1011 --pr 31); unset FAKE_MV_FAIL_DEST FAKE_MV_FAIL_SRC_SUFFIX
+keepdir="$(ls -d "$AF40_FIRMWARE_DIR"/.publish-keep.* 2>/dev/null | head -1)"
+check "unrecoverable rollback keeps the work dir as .publish-keep" '[ "$rc" != 0 ] && [ -n "$keepdir" ] && [ "$(cat "$keepdir/previous.old/x.uf2")" = prev ] && grep -q ".publish-keep" "$T/out"'
+touch -d '3 hours ago' "$keepdir"; export FAKE_MV_FAIL_DEST=""; rc=$(run 1012 --pr 32)
+check "stale cleanup does not touch .publish-keep" '[ -d "$keepdir/previous.old" ]'
+
 # 引数の誤り
 newenv i; rc=$(run); check "no args prints usage" '[ "$rc" = 1 ] && grep -q "^使い方:" "$T/out"'
 rc=$(run 999); check "missing source prints usage" '[ "$rc" = 1 ] && grep -q "^使い方:" "$T/out"'
