@@ -41,6 +41,15 @@ echo "nrfutil $*" >> "$FAKE_LOG"
 for a; do last="$a"; done
 echo zip > "$last"
 STUB
+# 偽の mv: 最後の引数が FAKE_MV_FAIL_DEST（完全一致）で、その前が FAKE_MV_FAIL_SRC_SUFFIX（末尾一致）なら失敗する。ほかは本物
+cat > "$T/bin/mv" <<'STUB'
+#!/usr/bin/env bash
+n=$#; dst="${!n}"; src="${@: -2:1}"
+if [ -n "${FAKE_MV_FAIL_DEST:-}" ] && [ "$dst" = "$FAKE_MV_FAIL_DEST" ] && [[ "$src" == *"$FAKE_MV_FAIL_SRC_SUFFIX" ]]; then
+  echo "mv $*（偽の失敗）" >> "$FAKE_LOG"; exit 1
+fi
+exec /bin/mv "$@"
+STUB
 chmod +x "$T/bin/"*
 export PATH="$T/bin:$PATH" FAKE_ART="$T/art" AF40_NRFUTIL="$T/bin/adafruit-nrfutil"
 
@@ -116,10 +125,35 @@ check "version md has three ways and recovery" \
 newenv h; seed; printf '## 変わった所\n- テストの変更 XYZ\n' > "$T/ch.md"; rc=$(run 888 --pr 13 --changes "$T/ch.md")
 check "changes file is embedded as is" '[ "$rc" = 0 ] && grep -q "テストの変更 XYZ" "$AF40_FIRMWARE_DIR/latest/版.md" && ! grep -q "キーマップの変わりなし" "$AF40_FIRMWARE_DIR/latest/版.md"'
 
+# 入れ替えの途中の失敗は元に戻す（偽の mv）
+snap() { (cd "$AF40_FIRMWARE_DIR" && find . -type f -not -path './.publish-tmp.*' | sort | xargs sha1sum | sha1sum); }
+newenv j; seed; mkdir -p "$AF40_FIRMWARE_DIR/previous"; echo prev > "$AF40_FIRMWARE_DIR/previous/x.uf2"; before="$(snap)"
+export FAKE_MV_FAIL_DEST="$AF40_FIRMWARE_DIR/previous" FAKE_MV_FAIL_SRC_SUFFIX="/latest"; rc=$(run 1001 --pr 20); unset FAKE_MV_FAIL_DEST FAKE_MV_FAIL_SRC_SUFFIX
+check "rotation failure (latest to previous) restores previous" '[ "$rc" != 0 ] && [ "$(snap)" = "$before" ] && [ ! -e "$AF40_FIRMWARE_DIR/previous/latest" ]'
+newenv k; seed; mkdir -p "$AF40_FIRMWARE_DIR/previous"; echo prev > "$AF40_FIRMWARE_DIR/previous/x.uf2"; before="$(snap)"
+export FAKE_MV_FAIL_DEST="$AF40_FIRMWARE_DIR/latest" FAKE_MV_FAIL_SRC_SUFFIX="/new"; rc=$(run 1002 --pr 21); unset FAKE_MV_FAIL_DEST FAKE_MV_FAIL_SRC_SUFFIX
+check "failure placing the new latest restores latest and previous" '[ "$rc" != 0 ] && [ "$(snap)" = "$before" ] && [ "$(cat "$AF40_FIRMWARE_DIR/previous/x.uf2")" = prev ]'
+newenv l; seed; before="$(snap)"
+export FAKE_MV_FAIL_DEST="$AF40_FIRMWARE_DIR/latest" FAKE_MV_FAIL_SRC_SUFFIX="/new"; rc=$(run 1003 --pr 22); unset FAKE_MV_FAIL_DEST FAKE_MV_FAIL_SRC_SUFFIX
+check "failure with no previous restores latest and leaves no previous" '[ "$rc" != 0 ] && [ "$(snap)" = "$before" ] && [ ! -e "$AF40_FIRMWARE_DIR/previous" ]'
+newenv m; seed; run 1004 --pr 23 > /dev/null; before="$(snap)"
+export FAKE_MV_FAIL_DEST="$AF40_FIRMWARE_DIR/latest" FAKE_MV_FAIL_SRC_SUFFIX="/new"; rc=$(run 1004 --zip-only --sd-req 0x0123); unset FAKE_MV_FAIL_DEST FAKE_MV_FAIL_SRC_SUFFIX
+check "zip-only swap failure leaves latest as it was" '[ "$rc" != 0 ] && [ "$(snap)" = "$before" ] && [ ! -e "$AF40_FIRMWARE_DIR/latest/AroundForty-RB_R-ble.zip" ]'
+# 1 時間より古い一時のフォルダは次の実行で消える。新しいのは消さない
+newenv n; seed; mkdir "$AF40_FIRMWARE_DIR/.publish-tmp.OLD" "$AF40_FIRMWARE_DIR/.publish-tmp.NEW"; touch -d '2 hours ago' "$AF40_FIRMWARE_DIR/.publish-tmp.OLD"
+rc=$(run 1005 --pr 24)
+check "stale tmp dirs are removed" '[ "$rc" = 0 ] && [ ! -e "$AF40_FIRMWARE_DIR/.publish-tmp.OLD" ] && [ -e "$AF40_FIRMWARE_DIR/.publish-tmp.NEW" ] && [ "$(ls -A "$AF40_FIRMWARE_DIR" | grep -vc "^\.publish-tmp\.NEW$")" = 2 ]'
+# 控えの zip は同じ run を置き直しても残る
+newenv o; seed; run 1006 --pr 25 > /dev/null; run 1006 --zip-only --sd-req 0x0123 > /dev/null; run 1007 --pr 26 > /dev/null
+rc=$(run 1006 --pr 25)
+check "republishing an archived run keeps its zips" '[ "$rc" = 0 ] && [ -f "$AF40_STORE_DIR/1006/AroundForty-RB_R-ble.zip" ] && [ -f "$AF40_FIRMWARE_DIR/latest/AroundForty-RB_L-ble.zip" ] && grep -q "sd-req 0x0123" "$AF40_FIRMWARE_DIR/latest/版.md" && grep -q "sd-req 0x0123" "$AF40_STORE_DIR/1006/版.md"'
+check "version md names the vault previous folder" 'grep -q "firmware/previous/" "$AF40_FIRMWARE_DIR/latest/版.md" && ! grep -q "\.\./previous" "$AF40_FIRMWARE_DIR/latest/版.md"'
+
 # 引数の誤り
 newenv i; rc=$(run); check "no args prints usage" '[ "$rc" = 1 ] && grep -q "^使い方:" "$T/out"'
 rc=$(run 999); check "missing source prints usage" '[ "$rc" = 1 ] && grep -q "^使い方:" "$T/out"'
 rc=$(run abc --pr 1); check "non numeric run prints usage" '[ "$rc" = 1 ] && grep -q "^使い方:" "$T/out"'
+rc=$(run 999 --pr 1 --commit abcdef1); check "pr and commit together prints usage" '[ "$rc" = 1 ] && grep -q "^使い方:" "$T/out"'
 rc=$(run 999 --zip-only); check "zip-only needs sd-req" '[ "$rc" = 1 ] && grep -q "^使い方:" "$T/out"'
 rc=$(run 999 --zip-only --sd-req zzz); check "bad sd-req is refused" '[ "$rc" = 1 ] && grep -q "^使い方:" "$T/out"'
 

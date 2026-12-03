@@ -30,6 +30,7 @@ done
 if [ "$zip_only" = 1 ]; then [ -n "$sd_req" ] || usage
 else
   [ -n "$pr$commit" ] || usage
+  [ -z "$pr" ] || [ -z "$commit" ] || usage   # --pr と --commit は 1 つだけ
   [[ -z "$pr" || "$pr" =~ ^[0-9]+$ ]] || usage
   [[ -z "$commit" || "$commit" =~ ^[0-9a-fA-F]{7,40}$ ]] || usage
   [ -z "$changes" ] || [ -r "$changes" ] || { echo "変わった所の md が読めない: $changes" >&2; exit 1; }
@@ -39,6 +40,46 @@ nrfutil="${AF40_NRFUTIL:-$HOME/.local/share/af40-publish/venv/bin/adafruit-nrfut
 if [ ! -x "$nrfutil" ]; then nrfutil="$(command -v adafruit-nrfutil || true)"; fi
 
 LATEST="$FW/latest"
+keep=0; work=""; dl=""
+cleanup() { [ "$keep" = 1 ] && return 0; [ -z "$dl" ] || rm -rf "$dl"; [ -z "$work" ] || rm -rf "$work"; }
+trap cleanup EXIT
+newwork() {  # 保管庫の中（同じファイルシステム）。点で始めて Obsidian に出さない。SIGKILL で残った 1 時間より古い物は消す
+  mkdir -p "$FW"
+  find "$FW" -maxdepth 1 -name '.publish-tmp.*' -mmin +60 -exec rm -rf {} + 2>/dev/null || true
+  work="$(mktemp -d "$FW/.publish-tmp.XXXXXX")"; chmod 755 "$work"
+}
+# swap <新しいフォルダ> <rotate: 1 なら latest を previous に回す、0 なら latest を作り替えるだけ>
+# 入れ替えの間は INT・TERM を無視する（途中で止まると元の版を失うため）。失敗したら元に戻す。戻せなければ $work を残す。
+swap() {
+  local new="$1" rotate="$2" old="$work/previous.old" moved_prev=0 moved_latest=0
+  trap '' INT TERM
+  if [ "$rotate" = 1 ]; then
+    if [ -e "$FW/previous" ]; then
+      mv -T "$FW/previous" "$old" || { echo "previous を退避できなかった（何も変えていない）" >&2; trap - INT TERM; return 1; }
+      moved_prev=1
+    fi
+    if [ -e "$LATEST" ]; then
+      if ! mv -T "$LATEST" "$FW/previous"; then
+        [ "$moved_prev" = 0 ] || mv -T "$old" "$FW/previous" || { keep=1; echo "戻せなかった。元の previous は $old" >&2; }
+        echo "latest を previous に回せなかった" >&2; trap - INT TERM; return 1
+      fi
+      moved_latest=1
+    fi
+    if ! mv -T "$new" "$LATEST"; then
+      [ "$moved_latest" = 0 ] || mv -T "$FW/previous" "$LATEST" || { keep=1; echo "戻せなかった。latest は $FW/previous" >&2; }
+      [ "$moved_prev" = 0 ] || mv -T "$old" "$FW/previous" || { keep=1; echo "戻せなかった。元の previous は $old" >&2; }
+      echo "latest に置けなかった（元に戻した）" >&2; trap - INT TERM; return 1
+    fi
+  else
+    old="$work/latest.old"
+    mv -T "$LATEST" "$old" || { echo "latest を退避できなかった（何も変えていない）" >&2; trap - INT TERM; return 1; }
+    if ! mv -T "$new" "$LATEST"; then
+      mv -T "$old" "$LATEST" || { keep=1; echo "戻せなかった。元の latest は $old" >&2; }
+      echo "latest に置けなかった（元に戻した）" >&2; trap - INT TERM; return 1
+    fi
+  fi
+  trap - INT TERM
+}
 latest_run() { sed -n '1s/^run: *//p' "$LATEST/版.md" 2>/dev/null || true; }   # run: の行が無い手書きの版は空＝別の run
 
 make_zips() {  # make_zips <uf2 のあるフォルダ> <zip を作るフォルダ> <作業用フォルダ>
@@ -53,12 +94,13 @@ make_zips() {  # make_zips <uf2 のあるフォルダ> <zip を作るフォル�
 if [ "$zip_only" = 1 ]; then
   [ -f "$LATEST/版.md" ] && [ "$(latest_run)" = "$run_id" ] || { echo "latest は run $run_id ではない（${LATEST}。先に publish.sh $run_id --pr … で置く）" >&2; exit 1; }
   for f in AroundForty-RB_L.uf2 AroundForty-RB_R.uf2; do [ -f "$LATEST/$f" ] || { echo "latest に $f が無い" >&2; exit 1; }; done
-  work="$(mktemp -d "$FW/.publish-tmp.XXXXXX")"; trap 'rm -rf "$work"' EXIT
+  newwork
   mkdir "$work/z" "$work/h"
   make_zips "$LATEST" "$work/z" "$work/h"
-  cp "$LATEST/版.md" "$work/版.md"; python3 "$HERE/version_md.py" set-zip "$work/版.md" --sd-req "$sd_req"
-  mv -f "$work/z/AroundForty-RB_L-ble.zip" "$work/z/AroundForty-RB_R-ble.zip" "$LATEST/"
-  mv -f "$work/版.md" "$LATEST/版.md"
+  cp -R "$LATEST" "$work/new"   # latest 全体の写しに zip と版.md を足して、1 度に入れ替える
+  mv "$work/z/AroundForty-RB_L-ble.zip" "$work/z/AroundForty-RB_R-ble.zip" "$work/new/"
+  python3 "$HERE/version_md.py" set-zip "$work/new/版.md" --sd-req "$sd_req"
+  swap "$work/new" 0
   if [ -d "$STORE/$run_id" ]; then cp -f "$LATEST/AroundForty-RB_L-ble.zip" "$LATEST/AroundForty-RB_R-ble.zip" "$LATEST/版.md" "$STORE/$run_id/"; fi
   echo "zip を足しました（sd-req $sd_req）: $LATEST"
   exit 0
@@ -74,9 +116,7 @@ fi
 if [ "$(latest_run)" = "$run_id" ]; then echo "もう置いてあります（run $run_id、$LATEST）。何もしません"; exit 0; fi
 
 # 2) 成果物（左・右・設定のリセットが 1 つずつ）
-mkdir -p "$FW"
-dl="$(mktemp -d)"; work="$(mktemp -d "$FW/.publish-tmp.XXXXXX")"
-trap 'rm -rf "$dl" "$work"' EXIT
+dl="$(mktemp -d)"; newwork
 gh run download "$run_id" -R "$REPO" -D "$dl"
 pick() {  # pick <パターン> → ちょうど 1 つの uf2
   local found=() f
@@ -96,15 +136,15 @@ if [ -n "$sd_req" ]; then
   mkdir "$work/h"; make_zips "$new" "$new" "$work/h"; python3 "$HERE/version_md.py" set-zip "$new/版.md" --sd-req "$sd_req"
 fi
 
-# 4) store に控える → latest を previous に回して入れ替え（ここまでで失敗したら latest・previous はそのまま）
+# 4) 前に --zip-only で足した zip が控えにあれば引き継ぐ（同じ run の uf2 なので zip は今も合う）
+old_store="$STORE/$run_id"
+if [ -z "$sd_req" ] && [ -f "$old_store/AroundForty-RB_L-ble.zip" ] && [ -f "$old_store/AroundForty-RB_R-ble.zip" ] && [ -f "$old_store/版.md" ]; then
+  cp "$old_store/AroundForty-RB_L-ble.zip" "$old_store/AroundForty-RB_R-ble.zip" "$new/"
+  python3 "$HERE/version_md.py" copy-zip-line "$old_store/版.md" "$new/版.md" || true
+fi
+
+# 5) store に控える → latest を previous に回して入れ替え（ここまでで失敗したら latest・previous はそのまま）
 mkdir -p "$STORE"; rm -rf "$STORE/.$run_id.tmp"; cp -R "$new" "$STORE/.$run_id.tmp"
-rm -rf "$STORE/$run_id"; mv "$STORE/.$run_id.tmp" "$STORE/$run_id"
-if [ -e "$LATEST" ]; then
-  mv "$FW/previous" "$work/previous.old" 2>/dev/null || true
-  if ! mv "$LATEST" "$FW/previous"; then mv "$work/previous.old" "$FW/previous" 2>/dev/null || true; echo "latest を previous に回せなかった" >&2; exit 1; fi
-fi
-if ! mv "$new" "$LATEST"; then
-  mv "$FW/previous" "$LATEST" 2>/dev/null || true; mv "$work/previous.old" "$FW/previous" 2>/dev/null || true
-  echo "latest に置けなかった（元に戻した）" >&2; exit 1
-fi
+rm -rf "$STORE/$run_id"; mv -T "$STORE/.$run_id.tmp" "$STORE/$run_id"
+swap "$new" 1
 echo "置きました: $LATEST（run $run_id）。前の版は $FW/previous、控えは $STORE/$run_id"

@@ -6,7 +6,8 @@
 - 各ブロックの targetAddr・payloadSize のとおりに置く（番地順）。
 - familyID の旗（0x2000）があり、id が 0xADA52840（nRF52840）でないブロックは捨てる。
   旗が無いブロックは UF2 の決まりで全ファミリ向けなので残す。
-- 旗 0x1（本体のフラッシュに書かない）のブロックは捨てる。
+- 旗 0x1（本体のフラッシュに書かない）・0x1000（ファイルの入れ物）のブロックは捨てる。
+- 番地が重なるブロックは ValueError。
 """
 import struct
 import sys
@@ -14,6 +15,7 @@ import sys
 MAGIC0, MAGIC1, MAGIC_END = 0x0A324655, 0x9E5D5157, 0x0AB16F30
 FAMILY_NRF52840 = 0xADA52840
 FLAG_NOT_MAIN_FLASH = 0x00000001
+FLAG_FILE_CONTAINER = 0x00001000
 FLAG_FAMILY_ID = 0x00002000
 REC = 16  # 1 行のバイト数
 
@@ -35,11 +37,13 @@ def uf2_to_hex(uf2_bytes):
             raise ValueError("uf2 のブロック %d の magic が違う" % (off // 512))
         if size > 476:
             raise ValueError("uf2 のブロック %d の payloadSize が大きすぎる" % (off // 512))
-        if flags & FLAG_NOT_MAIN_FLASH:
+        if flags & (FLAG_NOT_MAIN_FLASH | FLAG_FILE_CONTAINER):
             continue
         if flags & FLAG_FAMILY_ID and fam != FAMILY_NRF52840:
             continue
         for i, b in enumerate(blk[32:32 + size]):
+            if addr + i in mem:
+                raise ValueError("uf2 のブロックが重なっている（番地 0x%X）" % (addr + i))
             mem[addr + i] = b
     if not mem:
         raise ValueError("nRF52840 向けのブロックが無い")

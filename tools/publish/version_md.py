@@ -32,7 +32,7 @@ TEMPLATE = """run: {run}
 
 ### iPad の Bluetooth
 - iPad に Nordic の「nRF Device Firmware Update」を入れ、`AroundForty-RB_R-ble.zip`（右）、`AroundForty-RB_L-ble.zip`（左）を選ぶ（zip が latest に無い時は `publish.sh {run} --zip-only --sd-req 0x…` で作る）
-- 入り方: レイヤー bt（Setting_Layer）で、右は「.」のキー（右の入り口）、左は FnL2（左の入り口）。押すと、その側が Bluetooth の書き込みの待ちに入る
+- 入り方: レイヤー bt か Setting_Layer で、右は「.」のキー（右の入り口）、左は FnL2（左の入り口）。押すと、その側が Bluetooth の書き込みの待ちに入る
 - 家で試す。1 台ずつ、右 → 左
 
 ### Bluetooth の試しが駄目だった時の戻し方と止める条件
@@ -43,7 +43,7 @@ TEMPLATE = """run: {run}
 - どれも書き込みは OK の問いの後。試しは家で
 
 ## 戻し方
-- 1 つ前の版は `../previous/` の左右の uf2（上の gpd・iPad の USB と同じ手順で焼く）
+- 1 つ前の版は 保管庫の `firmware/previous/` の左右の uf2（上の gpd・iPad の USB と同じ手順で焼く）
 """
 
 
@@ -80,6 +80,20 @@ def set_zip(path, sd_req):
         f.write(text)
 
 
+def copy_zip_line(old_path, new_path):
+    """古い版.md に zip の行があれば（「まだ無い」でなければ）新しい版.md の同じ行へ写す。写したら True"""
+    with open(old_path, encoding="utf-8") as f:
+        m = re.search(r"^" + re.escape(ZIP_LINE_HEAD) + r".*$", f.read(), re.M)
+    if not m or "まだ無い" in m.group(0):
+        return False
+    with open(new_path, encoding="utf-8") as f:
+        text = f.read()
+    text = re.sub(r"^" + re.escape(ZIP_LINE_HEAD) + r".*$", lambda _: m.group(0), text, count=1, flags=re.M)
+    with open(new_path, "w", encoding="utf-8") as f:
+        f.write(text)
+    return True
+
+
 def main(argv):
     p = argparse.ArgumentParser()
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -94,9 +108,14 @@ def main(argv):
     z = sub.add_parser("set-zip")
     z.add_argument("file")
     z.add_argument("--sd-req", required=True)
+    c = sub.add_parser("copy-zip-line")
+    c.add_argument("old")
+    c.add_argument("new")
     a = p.parse_args(argv[1:])
     if a.cmd == "render":
         sys.stdout.write(render(a))
+    elif a.cmd == "copy-zip-line":
+        return 0 if copy_zip_line(a.old, a.new) else 3
     else:
         set_zip(a.file, a.sd_req)
     return 0

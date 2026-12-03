@@ -69,6 +69,16 @@ class Uf2ToHex(unittest.TestCase):
         self.assertEqual(mem[0x2FFFF], 15)
         self.assertEqual(mem[0x30000], 16)
 
+    def test_overlapping_blocks_are_an_error(self):
+        uf2 = block(0x27000, b"\x11" * 8) + block(0x27004, b"\x22" * 8)
+        with self.assertRaises(ValueError):
+            uf2_to_hex.uf2_to_hex(uf2)
+
+    def test_file_container_blocks_are_dropped(self):
+        uf2 = block(0x27000, b"\x11" * 4) + block(0x60000, b"\x22" * 4, flags=0x3000)
+        mem, _ = parse_hex(uf2_to_hex.uf2_to_hex(uf2))
+        self.assertEqual(set(mem), set(range(0x27000, 0x27004)))
+
     def test_rejects_bad_magic(self):
         with self.assertRaises(ValueError):
             uf2_to_hex.uf2_to_hex(b"\x00" * 512)
