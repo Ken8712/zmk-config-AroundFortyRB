@@ -103,6 +103,16 @@ $devLeftNoDrive = Dev 'COM13' 'AF40 L 1' @{ boots = $false }
 $res = Invoke-Tool 'leftfail' (New-Fake 'leftfail' @($devLeftNoDrive, $devRight) @()) $flashArgs
 Check 'a failure on the left reports right done' (($res.rc -eq 5) -and (Said $res 'STATUS R=done L=in-progress*')) $res
 
+# BOOT answered AF40 NG on the right: stop at once with 5, no drive wait, nothing copied, both not-started
+$devRightNg = Dev 'COM14' 'AF40 R 1' @{ ng = $true }
+$res = Invoke-Tool 'ngright' (New-Fake 'ngright' @($devLeft, $devRightNg) @()) $flashArgs
+Check 'AF40 NG on the right stops with 5 at once' (($res.rc -eq 5) -and (Has $res 'BOOT COM14') -and -not (Has $res 'BOOT COM13') -and -not (Has $res 'COPY*') -and (Said $res '*answered AF40 NG*') -and -not (Said $res '*not acknowledged*') -and -not (Said $res '*did not appear*') -and (Said $res 'STATUS R=not-started L=not-started*')) $res
+
+# right done, then AF40 NG on the left: 5, right stays done, left not-started
+$devLeftNg = Dev 'COM13' 'AF40 L 1' @{ ng = $true }
+$res = Invoke-Tool 'ngleft' (New-Fake 'ngleft' @($devLeftNg, $devRight) @()) $flashArgs
+Check 'AF40 NG on the left after right done' (($res.rc -eq 5) -and (Has $res 'BOOT COM13') -and (Has $res "COPY $uf2Right F:") -and -not (Has $res "COPY $uf2Left*") -and (Said $res 'STATUS R=done L=not-started*')) $res
+
 # flashes right then left
 $res = Invoke-Tool 'ok' (New-Fake 'ok' @($devLeft, $devRight, $devStudio) @($stick)) $flashArgs
 $order = ((Idx $res 'BOOT COM14') -lt (Idx $res "COPY $uf2Right F:")) -and ((Idx $res "COPY $uf2Right F:") -lt (Idx $res 'BOOT COM13')) -and ((Idx $res 'BOOT COM13') -lt (Idx $res "COPY $uf2Left F:"))

@@ -123,7 +123,8 @@ class T(unittest.TestCase):
             r = subprocess.run([sys.executable, os.path.join(ROOT, "tools", "draw", "render.py"), a, b, dtsi, svgp],
                                capture_output=True, text=True)
             self.assertEqual(r.returncode, 0)
-            self.assertIn("png は作らない", r.stdout)
+            self.assertIn("png は作らない", r.stderr)
+            self.assertNotIn("png は作らない", r.stdout)
             self.assertFalse(os.path.exists(svgp))
 
     def test_usage(self):
