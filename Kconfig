@@ -1,6 +1,6 @@
 config AF40_CMD
     bool "AroundForty USB command port"
-    depends on USB_CDC_ACM
+    depends on USB_CDC_ACM && RETENTION_BOOT_MODE
 
 config AF40_CMD_SIDE
     string "AroundForty side"
@@ -10,3 +10,7 @@ config AF40_CMD_SIDE
 config AF40_KEEP_BLE
     bool "Prefer Bluetooth on startup and USB insertion"
     depends on AF40_CMD && ZMK_USB && ZMK_BLE && SETTINGS
+
+config AF40_OTA
+    bool "Bluetooth DFU entry behavior"
+    depends on RETENTION && RETENTION_BOOT_MODE

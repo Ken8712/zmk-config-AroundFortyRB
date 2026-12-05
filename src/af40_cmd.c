@@ -6,14 +6,16 @@
 #include <zephyr/drivers/uart.h>
 #include <zephyr/init.h>
 #include <zephyr/kernel.h>
-#include <zephyr/sys/reboot.h>
-#if IS_ENABLED(CONFIG_RETENTION_BOOT_MODE)
 #include <zephyr/retention/bootmode.h>
-#endif
+#include <zephyr/sys/reboot.h>
 #include <zephyr/sys/ring_buffer.h>
 #include <zephyr/usb/usb_device.h>
 
 #include "af40_cmd_parse.h"
+#include "af40_keep_ble.h"
+
+BUILD_ASSERT(IS_ENABLED(CONFIG_RETENTION_BOOT_MODE),
+             "AF40_CMD requires retention boot mode");
 
 static const struct device *const cmd_uart = DEVICE_DT_GET(DT_CHOSEN(af40_cmd_uart));
 static struct af40_cmd_parser parser;
@@ -22,16 +24,7 @@ RING_BUF_DECLARE(tx_buffer, 256);
 static void reboot_work_handler(struct k_work *work)
 {
     ARG_UNUSED(work);
-#if IS_ENABLED(CONFIG_RETENTION_BOOT_MODE)
-    /* ZMK v0.4 の &bootloader と同じ入り方（app/src/behaviors/behavior_reset.c）。
-     * sys_reboot(0x57) だけでは bootloader に入らなかった（実機 2026-12-02）。 */
-    if (bootmode_set(BOOT_MODE_TYPE_BOOTLOADER) < 0) {
-        return;
-    }
     sys_reboot(SYS_REBOOT_WARM);
-#else
-    sys_reboot(0x57);
-#endif
 }
 
 K_WORK_DELAYABLE_DEFINE(reboot_work, reboot_work_handler);
@@ -59,6 +52,11 @@ static void uart_callback(const struct device *dev, void *user_data)
                     break;
                 }
                 case AF40_CMD_BOOT: {
+                    if (bootmode_set(BOOT_MODE_TYPE_BOOTLOADER) < 0) {
+                        static const char error_response[] = "AF40 NG\r\n";
+                        reply(dev, error_response, sizeof(error_response) - 1);
+                        break;
+                    }
                     static const char response[] = "AF40 OK\r\n";
                     reply(dev, response, sizeof(response) - 1);
                     k_work_schedule(&reboot_work, K_MSEC(100));
@@ -97,7 +95,7 @@ static int af40_cmd_init(void)
     }
     uart_irq_rx_enable(cmd_uart);
 #if !IS_ENABLED(CONFIG_ZMK_USB)
-    /* ZMK also initializes USB when USB_DEVICE_STACK is enabled. */
+    /* 左では ZMK の usb.c が先に有効化するため -EALREADY になる。 */
     err = usb_enable(NULL);
     if (err && err != -EALREADY) {
         return err;
@@ -112,6 +110,11 @@ SYS_INIT(af40_cmd_init, APPLICATION, 99);
 #include <zephyr/settings/settings.h>
 #include <zmk/endpoints.h>
 #include <zmk/events/usb_conn_state_changed.h>
+#include <zmk/usb.h>
+
+BUILD_ASSERT(ZMK_USB_CONN_NONE == 0, "Unexpected ZMK_USB_CONN_NONE value");
+BUILD_ASSERT(ZMK_USB_CONN_POWERED == 1, "Unexpected ZMK_USB_CONN_POWERED value");
+BUILD_ASSERT(ZMK_USB_CONN_HID == 2, "Unexpected ZMK_USB_CONN_HID value");
 
 static int af40_settings_commit(void)
 {
@@ -123,13 +126,14 @@ SETTINGS_STATIC_HANDLER_DEFINE_WITH_CPRIO(af40, "af40", NULL, NULL,
 
 static int af40_usb_listener(const zmk_event_t *event)
 {
-    static enum zmk_usb_conn_state previous = ZMK_USB_CONN_NONE;
+    static enum af40_usb_conn_state previous = AF40_USB_CONN_NONE;
     const struct zmk_usb_conn_state_changed *changed = as_zmk_usb_conn_state_changed(event);
+    enum af40_usb_conn_state current = af40_keep_ble_from_zmk(changed->conn_state);
 
-    if (previous == ZMK_USB_CONN_NONE && changed->conn_state != ZMK_USB_CONN_NONE) {
+    if (af40_keep_ble_should_restore(previous, current)) {
         zmk_endpoint_set_preferred_transport(ZMK_TRANSPORT_BLE);
     }
-    previous = changed->conn_state;
+    previous = current;
     return ZMK_EV_EVENT_BUBBLE;
 }
 
