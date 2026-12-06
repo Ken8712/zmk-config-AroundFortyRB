@@ -111,6 +111,7 @@ check "unreachable gpd stops before scp with exit 6" '[ "$rc" = 6 ] && ! grep -q
 unset FAKE_SSH_PROBE_RC
 log n2; rc=$(run 12345 --yes)
 check "ssh and scp carry ServerAliveInterval" 'grep "^scp" "$FAKE_LOG" | grep -q "ServerAliveInterval=5" && grep "^ssh.*mkdir" "$FAKE_LOG" | grep -q "ServerAliveCountMax=3"'
+check "main flash ssh has ServerAliveCountMax=12" 'grep "^ssh.*-LeftUf2" "$FAKE_LOG" | grep -q "ServerAliveCountMax=12"'
 
 # prints the tool commit on the first line
 log o; rc=$(run 12345)
