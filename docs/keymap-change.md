@@ -19,7 +19,7 @@
 5. **表と図**: 先に `git fetch origin`（Copilot の枝は手元に無い）。`bash tools/draw/draw.sh origin/main origin/<PR の枝> <出力の頭>`（枝の名前は `gh pr view <PR> -R … --json headRefName -q .headRefName`。sha でもよい） → `<頭>.md`（変わったキーの表）と `<頭>.png`（変わったレイヤーの前後）。変わりが無ければ md だけ。想定と違うキーが変わっていたら、問いの前に Copilot へ直しを頼む
 6. **OK の問い（PR を main に）**: `--kind ok`、`--file <頭>.md --file <頭>.png`。承認の依頼＋リスク（書き込みはまだしない）を書く
 7. **main に入れる**: OK の後 `gh pr merge <PR> -R Ken8712/zmk-config-AroundFortyRB --merge`（このリポジトリは merge commit。squash しない。merge 後の main で `build` が通るのを待つ）: `gh run list -R … --branch main --workflow build.yml --limit 1`
-8. **版を置く**: `bash tools/publish/publish.sh <run> --pr <PR> [--changes <変わった所の md>]`（保管庫の `firmware/latest` に置かれ、前の版は `previous` に回る。run は main の `build` の run 番号）
+8. **版を置く**: `bash tools/publish/publish.sh <run> --pr <PR> --sd-req 0x0123 [--changes <変わった所の md>]`（保管庫の `firmware/latest` に置かれ、Bluetooth 用の zip も一緒に置かれ、前の版は `previous` に回る。run は main の `build` の run 番号）
 9. **挿す頼み**: Deal へ頼み（③）: 「キーボードを gpd に USB でつないでください（左右の口を探します）」。その後 `bash tools/flash/flash.sh <run>`（`--list` と同じ。口を探すだけ）で左右の口を確かめる（値 6 なら下の「gpd が眠っているとき」）
 10. **書き込みの OK の問い**: `--kind ok`。「右→左の順に書く。ペアリングは消さない」「失敗すると片方が戻らないことがある（値 4・5）」をリスクに
 11. **書く**: OK の後 `bash tools/flash/flash.sh <run> --yes`
@@ -47,12 +47,17 @@ main の前に実機で試したいとき（D-0117 がこれ）。PR の枝の `
 触らない所（`build.yaml` の settings_reset と右の snippet・`config/west.yml` の commit・`Data/`）は Issue に変更を書かない。
 
 ## 入り口のキーを壊さない
-`bt` と Setting_Layer には、書き込みの入り口のキーがある。位置 28（右の「,」のキー）・31（左の FnL1）は `&bootloader`（UF2 に入る）。29（右の「.」のキー）・32（左の FnL2）は今は `&trans` で、PR #15 の後に `&af40_ota`（Bluetooth で書き込む入り口）になる。動かさない・消さない。変える依頼でここに触るなら、先に問いで確かめる。
+`bt` と Setting_Layer には、書き込みの入り口のキーがある。位置 28（右の「,」のキー）・31（左の FnL1）は `&bootloader`（UF2 に入る）。29（右の「.」のキー）・32（左の FnL2）は `&af40_ota`（Bluetooth で書き込む入り口。c0947bb で入った）。動かさない・消さない。変える依頼でここに触るなら、先に問いで確かめる。
 
-## Bluetooth で書く道（iPad から。PR #15 の後）
+## Bluetooth で書く道（iPad から）
 gpd が使えないとき（出先など）に使う。入り口は `bt`・Setting_Layer の `&af40_ota`（右＝「.」のキー、左＝FnL2）。
-1. `bash tools/publish/publish.sh <run> --zip-only --sd-req <0x…>` で `firmware/latest` に Bluetooth 用の zip（`AroundForty-RB_L-ble.zip`・`_R-ble.zip`）を足す（`--pr` の置き方のときに `--sd-req` を添えてもよい）。`--sd-req` の値は 1 度目の gpd からの書き込みで出る `INFO SoftDevice:` の行（`tools/flash/af40-flash.ps1` が、ブートローダーのドライブの `INFO_UF2.TXT` の各行を頭に `INFO ` を付けて書き込みの前に出す。flash.sh は ssh の出力をそのまま流す）で決め、決まったら版.md とこの文書に書く（2026-12 時点で未確定。S140 7.3.0 なら 0x0123、ほかは Nordic の表で引く）
-2. 頼み（③）: 「iPad で zip を取って、入り口のキーを押して書き込んでください」。書く前に OK の問い。右→左の順
+1. ふだんは手順 8 の `--sd-req 0x0123` で Bluetooth 用の zip（`AroundForty-RB_L-ble.zip`・`_R-ble.zip`）も `firmware/latest` に置かれる。後から足すなら `bash tools/publish/publish.sh <run> --zip-only --sd-req 0x0123`。`--sd-req` は `0x0123`（2026-12-07 の gpd からの書き込みで、左右とも `INFO SoftDevice: S140 version 7.3.0`）。ブートローダーを入れ替えて SoftDevice が変わった時だけ、書き込みで出る `INFO SoftDevice:` の行から値を引き直す
+2. 頼み（③）: 「iPad で zip を取って、入り口のキーを押して書き込んでください」。書く前に OK の問い。右→左の順。頼みの文に次を必ず書く（設計書 §4.3、`firmware/latest/版.md` と同じ）
+   - 押す前に確かめる: 押すのが右（`bt` のレイヤーの「.」）か左（FnL2）か、アプリで選ぶ zip がその側の物か（右の zip を左に入れない）。アプリの一覧に出る名前は「AdaDFU」（2026-12-07 けんさんの画面で確認）
+   - Bluetooth の待ちに入った側は時間切れが無く、待ち続ける
+   - 繋がらない・途中で切れた時は、その側のリセットを 1 回押す（前の版のまま起動する見込み。未確かめ）
+   - 起動しなければ、2 回押しで USB の bootloader に入れ、`firmware/latest` の uf2 を iPad の「ファイル」か gpd で写す
+   - 1 台目（右）で駄目だったら 2 台目（左）は試さない
 3. 試しの頼み（12）
 
 ## gpd が眠っているとき（flash.sh の値 6）

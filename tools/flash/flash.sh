@@ -15,6 +15,7 @@ set -euo pipefail
 
 REPO="Ken8712/zmk-config-AroundFortyRB"
 HOST="${AF40_GPD_HOST:-gpd-ts}"
+BODY_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=12)  # 書き込みの本体（5 秒 × 12 = 60 秒）
 SSH_OPTS=(-o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=5 -o ServerAliveCountMax=3)
 HERE="$(cd "$(dirname "$0")" && pwd)"
 
@@ -73,9 +74,9 @@ scp -q "${SSH_OPTS[@]}" "$right" "$HOST:$REMOTE_DIR/right.uf2"
 ps="cd '$REMOTE_DIR' && powershell.exe -NoProfile -ExecutionPolicy Bypass -File af40-flash.ps1"
 set +e
 if [[ "$mode" == --yes ]]; then
-  ssh "${SSH_OPTS[@]}" "$HOST" "$ps -LeftUf2 left.uf2 -RightUf2 right.uf2"
+  ssh "${BODY_OPTS[@]}" "$HOST" "$ps -LeftUf2 left.uf2 -RightUf2 right.uf2"
 else
-  ssh "${SSH_OPTS[@]}" "$HOST" "$ps -List"
+  ssh "${BODY_OPTS[@]}" "$HOST" "$ps -List"
 fi
 rc=$?
 set -e

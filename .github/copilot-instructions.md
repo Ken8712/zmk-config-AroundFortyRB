@@ -50,7 +50,7 @@
 - 押し方: 押す（タップ）／押したまま（ホールド）／2 つ同時（コンボ）
 
 ## 入り口のキー（書き込みの入り口。動かさない）
-- `bt` と Setting_Layer の位置 28・31 は `&bootloader`（UF2 に入る）、29・32 は `&af40_ota`（Bluetooth で書き込む入り口。PR #15 の後。それまでは `&trans`）。動かさない・消さない
+- `bt` と Setting_Layer の位置 28・31 は `&bootloader`（UF2 に入る）、29・32 は `&af40_ota`（Bluetooth で書き込む入り口。c0947bb で入った）。動かさない・消さない
 - キーマップ変更の依頼の流れ（窓口の Claude 向け）は `docs/keymap-change.md`
 
 ## キーマップの約束
