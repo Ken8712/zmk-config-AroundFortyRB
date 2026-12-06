@@ -54,7 +54,7 @@ gpd が使えないとき（出先など）に使う。入り口は `bt`・Setti
 1. ふだんは手順 8 の `--sd-req 0x0123` で Bluetooth 用の zip（`AroundForty-RB_L-ble.zip`・`_R-ble.zip`）も `firmware/latest` に置かれる。後から足すなら `bash tools/publish/publish.sh <run> --zip-only --sd-req 0x0123`。`--sd-req` は `0x0123`（2026-12-07 の gpd からの書き込みで、左右とも `INFO SoftDevice: S140 version 7.3.0`）。ブートローダーを入れ替えて SoftDevice が変わった時だけ、書き込みで出る `INFO SoftDevice:` の行から値を引き直す
 2. 頼み（③）: 「iPad で zip を取って、入り口のキーを押して書き込んでください」。書く前に OK の問い。右→左の順。頼みの文に次を必ず書く（設計書 §4.3、`firmware/latest/版.md` と同じ）
    - 押す前に確かめる: 押すのが右（`bt` のレイヤーの「.」）か左（FnL2）か、アプリで選ぶ zip がその側の物か（右の zip を左に入れない）。アプリの一覧に出る名前は「AdaDFU」（2026-12-07 けんさんの画面で確認）
-   - アプリ（Nordic の「nRF Device Firmware Update」）の Settings で「Packet Receipt Notifications」を ON・数 6（既定のままでは中身を送る段で落ちた。ON・6 で右が通った、2026-12-07。約 2.2kB/s で 2〜3 分）。iPad はすぐ横に。USB はつないだままでよい
+   - アプリ（Nordic の「nRF Device Firmware Update」）の Settings で「Packet Receipt Notifications」を ON・数 6（既定のままでは中身を送る段で落ちた。ON・6 で左右とも通った、2026-12-07。約 2.2kB/s で 2〜3 分）。iPad はすぐ横に。USB はつないだままでよい
    - Bluetooth の待ちに入った側は時間切れが無く、待ち続ける
    - 繋がらない時（中身を送る前）は、その側のリセットを 1 回押す（前の版のまま起動する見込み。未確かめ）
    - 中身を送る段で落ちた時は、前の版も消えている（2026-12-07 の右で実測: アプリの区画が消え、リセットでは起動しない）。2 回押しで USB の bootloader に入れ、`firmware/latest` の uf2 を iPad の「ファイル」か gpd で写すまで、その側は使えない。だから Bluetooth の試しは、USB で戻せる物（gpd か iPad と USB の線）が手元にある時だけ

@@ -32,7 +32,7 @@ TEMPLATE = """run: {run}
 
 ### iPad の Bluetooth
 - iPad に Nordic の「nRF Device Firmware Update」を入れ、`AroundForty-RB_R-ble.zip`（右）、`AroundForty-RB_L-ble.zip`（左）を選ぶ（zip が latest に無い時は `publish.sh {run} --zip-only --sd-req 0x…` で作る）
-- アプリの Settings で「Packet Receipt Notifications」を ON・数 6 にする（既定のままでは中身を送る段で落ちた。ON・6 で右が通った、2026-12-07。約 2.2kB/s で 2〜3 分かかる）。iPad はキーボードのすぐ横に。USB はつないだままでよい（落ちた時にすぐ戻せる）
+- アプリの Settings で「Packet Receipt Notifications」を ON・数 6 にする（既定のままでは中身を送る段で落ちた。ON・6 で左右とも通った、2026-12-07。約 2.2kB/s で 2〜3 分かかる）。iPad はキーボードのすぐ横に。USB はつないだままでよい（落ちた時にすぐ戻せる）
 - 入り方: レイヤー bt か Setting_Layer で、右は「.」のキー（右の入り口）、左は FnL2（左の入り口）。押すと、その側が Bluetooth の書き込みの待ちに入る
 - 家で試す。1 台ずつ、右 → 左
 
