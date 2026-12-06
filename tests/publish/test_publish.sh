@@ -119,7 +119,7 @@ check "copies the run to the store" \
 # version md has three ways and recovery
 md="$AF40_FIRMWARE_DIR/latest/版.md"
 check "version md has three ways and recovery" \
-  'grep -q "gpd" "$md" && grep -q "iPad の USB" "$md" && grep -q "iPad の Bluetooth" "$md" && grep -q "リセットを 1 回押す" "$md" && grep -q "2 回押し" "$md" && grep -q "2 台目（左）は試さない" "$md" && grep -q "前の版も消えている" "$md" && grep -q "previous" "$md" && grep -q "settings_reset.uf2" "$md" && grep -q "FnL2" "$md" && grep -q "キーマップの変わりなし" "$md"'
+  'grep -q "gpd" "$md" && grep -q "iPad の USB" "$md" && grep -q "iPad の Bluetooth" "$md" && grep -q "リセットを 1 回押す" "$md" && grep -q "2 回押し" "$md" && grep -q "2 台目（左）は試さない" "$md" && grep -q "前の版も消えている" "$md" && grep -q "Packet Receipt Notifications" "$md" && grep -q "previous" "$md" && grep -q "settings_reset.uf2" "$md" && grep -q "FnL2" "$md" && grep -q "キーマップの変わりなし" "$md"'
 
 # --changes: 渡した md がそのまま入る
 newenv h; seed; printf '## 変わった所\n- テストの変更 XYZ\n' > "$T/ch.md"; rc=$(run 888 --pr 13 --changes "$T/ch.md")
